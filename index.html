@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FilamentOS — Учёт филамента 3D-мастерской</title>
+  <meta name="description" content="Личный облачный учёт филамента, остатков, плана закупок, доставок в пути и себестоимости 3D-печати." />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#020617" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FilamentOS" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Private Owner Login Gate -->
+  <div id="authGate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-icon" style="width:40px; height:40px; border-radius:12px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 3v6"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 style="margin:0; font-size:18px; font-weight:700;">FilamentOS</h1>
+          <p class="text-11 text-muted" style="margin:2px 0 0;">Вход в профиль · Google Таблицы</p>
+        </div>
+      </div>
+
+      <div id="authChecking" class="text-xs text-muted" style="text-align:center; padding:16px 0;">
+        Проверка сессии...
+      </div>
+
+      <form id="authForm" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+        <div id="authScriptWrap">
+          <label class="field-label" for="authScriptUrl">URL веб-приложения Google (Apps Script)</label>
+          <input id="authScriptUrl" type="url" autocapitalize="none" autocorrect="off" class="input" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div id="authScriptSavedRow" class="hidden flex items-center justify-between gap-2 text-11 text-muted">
+          <span>Google Таблица подключена</span>
+          <button id="authEditScriptBtn" type="button" class="btn btn-xs btn-outline" style="min-height:26px; padding:2px 8px;">Изменить URL</button>
+        </div>
+        <div>
+          <label class="field-label" for="authLogin">Логин</label>
+          <input id="authLogin" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" required class="input" placeholder="Например, Altinbek" />
+        </div>
+        <div>
+          <label class="field-label" for="authPassword">Пароль</label>
+          <input id="authPassword" type="password" autocomplete="current-password" required class="input" placeholder="••••••••" />
+        </div>
+        <div id="authError" class="text-xs hidden" style="color:var(--rose);"></div>
+        <button id="authSubmitBtn" type="submit" class="btn btn-brand btn-full" style="margin-top:4px;">Войти</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="appShell" class="hidden">
+
+  <!-- Top Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-wrap">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 3v6"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="brand-title truncate">FilamentOS</h1>
+          <p id="statusSubtitle" class="brand-sub truncate">Облако Netlify · Автосохранение</p>
+        </div>
+      </div>
+
+      <!-- Desktop Nav -->
+      <nav class="desktop-nav" aria-label="Основная навигация">
+        <button type="button" data-tab="overview" class="nav-btn">Обзор</button>
+        <button type="button" data-tab="stock" class="nav-btn">Склад</button>
+        <button type="button" data-tab="buy" class="nav-btn">
+          Докупить <span id="buyBadgeDesktop" class="nav-count hidden" style="background:var(--rose)">0</span>
+        </button>
+        <button type="button" data-tab="transit" class="nav-btn">
+          В пути <span id="transitBadgeDesktop" class="nav-count hidden" style="background:var(--sky)">0</span>
+        </button>
+        <button type="button" data-tab="calc" class="nav-btn">Калькулятор</button>
+      </nav>
+
+      <!-- Header Actions -->
+      <div class="header-actions">
+        <button id="openHistoryBtn" type="button" class="icon-btn" title="Журнал операций">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span class="btn-label">Журнал</span>
+        </button>
+        <button id="logoutBtn" type="button" class="icon-btn" title="Выйти из профиля" aria-label="Выйти">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span class="btn-label">Выйти</span>
+        </button>
+        <button id="openBackupBtn" type="button" class="icon-btn" title="Облако и бэкап">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--emerald)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="btn-label">Облако</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="container">
+
+    <!-- Compact KPI Bar -->
+    <section id="kpiBar" class="kpi-grid" aria-label="Сводка склада"></section>
+
+    <!-- TAB 0: OVERVIEW -->
+    <section id="view-overview" class="tab-view">
+      <!-- Clean 2-Row Overview Toolbar (All material chips visible on 360px) -->
+      <div class="ov-toolbar ov-toolbar-stacked">
+        <div class="chip-row no-scrollbar ov-chips-row">
+          <button type="button" data-ov-mat="ALL" class="chip chip-xs ov-mat-chip">Все</button>
+          <button type="button" data-ov-mat="PLA" class="chip chip-xs ov-mat-chip">PLA</button>
+          <button type="button" data-ov-mat="PETG" class="chip chip-xs ov-mat-chip">PETG</button>
+          <button type="button" data-ov-mat="TPU" class="chip chip-xs ov-mat-chip">TPU</button>
+          <button id="ovFilterLow" type="button" class="chip chip-xs" title="Показать только дефицит">Дефицит</button>
+        </div>
+
+        <div class="ov-actions-row">
+          <select id="ovSortSelect" class="select ov-sort-select" aria-label="Сортировка обзора">
+            <option value="default">↕ Порядок</option>
+            <option value="deficit">↕ Дефицит ↑</option>
+            <option value="net-asc">↕ Остаток ↑</option>
+            <option value="net-desc">↕ Остаток ↓</option>
+            <option value="alpha">↕ А–Я</option>
+            <option value="stale">↕ Давно не брали</option>
+          </select>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="ovSearchBtn" type="button" class="btn btn-xs btn-outline ov-tool-btn" title="Быстрый поиск по складу" aria-label="Быстрый поиск">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+            <div class="seg-group">
+              <button id="ovModeGrid" type="button" class="seg-btn seg-btn-xs ov-tool-btn" title="Плитки">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                <span class="hide-xs">Плитки</span>
+              </button>
+              <button id="ovModeTable" type="button" class="seg-btn seg-btn-xs ov-tool-btn" title="Таблица">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+                <span class="hide-xs">Таблица</span>
+              </button>
+            </div>
+            <button id="ovAddSpoolBtn" type="button" class="btn btn-xs btn-brand ov-tool-btn" title="Добавить катушку">
+              + <span class="hide-xs">Катушка</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="overviewContainer"></div>
+      <div id="overviewTransitStrip" class="ov-transit-strip hidden"></div>
+    </section>
+
+    <!-- TAB 1: STOCK -->
+    <section id="view-stock" class="tab-view hidden">
+      <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap;">
+        <div class="seg-group" role="tablist" aria-label="Раздел склада">
+          <button id="stockTabFil" type="button" class="seg-btn active">Пластик <span id="stockFilCount" class="text-11 text-muted tabular"></span></button>
+          <button id="stockTabHw" type="button" class="seg-btn">
+            Фурнитура <span id="stockHwCount" class="text-11 text-muted tabular"></span>
+            <span id="stockHwLowDot" class="status-dot dot-low hidden" title="Есть дефицит фурнитуры"></span>
+          </button>
+        </div>
+        <button id="addSpoolBtn" type="button" class="btn btn-sm btn-brand shrink-0">+ Катушка</button>
+        <button id="addHwBtn" type="button" class="btn btn-sm btn-brand shrink-0 hidden">+ Фурнитура</button>
+      </div>
+
+      <div class="flex gap-2 mb-2">
+        <div class="input-search-wrap">
+          <svg class="input-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="stockSearch" type="search" placeholder="Поиск цвета, бренда, ID, заметки..." class="input" />
+        </div>
+      </div>
+
+      <div id="stockFilFilters" class="chip-row no-scrollbar mb-2">
+        <button type="button" data-mat="ALL" class="chip mat-chip">Все</button>
+        <button type="button" data-mat="PLA" class="chip mat-chip">PLA</button>
+        <button type="button" data-mat="PETG" class="chip mat-chip">PETG</button>
+        <button type="button" data-mat="TPU" class="chip mat-chip">TPU</button>
+        <button id="filterMin300" type="button" class="chip">≥ 300 г</button>
+        <button id="filterLowOnly" type="button" class="chip">Дефицит</button>
+        <button id="filterStaleOnly" type="button" class="chip">Залежался (&gt;60д)</button>
+      </div>
+
+      <div id="stockHwFilters" class="chip-row no-scrollbar mb-2 hidden">
+        <button id="hwFilterAll" type="button" class="chip active">Вся фурнитура</button>
+        <button id="hwFilterLow" type="button" class="chip">Дефицит</button>
+      </div>
+
+      <div id="stockList" class="cards-grid cols-3"></div>
+    </section>
+
+    <!-- TAB 2: TO BUY -->
+    <section id="view-buy" class="tab-view hidden">
+      <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap;">
+        <div class="min-w-0">
+          <h2 style="margin:0; font-size:15px;">Дефицит и план закупки</h2>
+          <p class="text-11 text-muted" style="margin:2px 0 0;">Учитывает пластик, фурнитуру и заказы в пути</p>
+        </div>
+        <div class="flex gap-15 shrink-0">
+          <button id="copyBuyListBtn" type="button" class="btn btn-sm btn-outline">Копировать список</button>
+          <button id="addBuyBtn" type="button" class="btn btn-sm btn-brand">+ В список</button>
+        </div>
+      </div>
+
+      <div id="autoDeficitBlock" class="hidden" style="margin-bottom:14px;">
+        <p class="section-heading mb-2" style="color:var(--rose);">Заканчивается на складе (общий остаток ниже порога)</p>
+        <div id="autoDeficitList" class="cards-grid"></div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <p class="section-heading">Плановая корзина по площадкам</p>
+          <span id="buyTotalBudget" class="text-xs font-bold tabular"></span>
+        </div>
+        <div id="buyPlatformChips" class="chip-row no-scrollbar mb-2"></div>
+        <div id="manualBuyList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: IN TRANSIT -->
+    <section id="view-transit" class="tab-view hidden">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <div class="min-w-0">
+          <h2 style="margin:0; font-size:15px;">Заказы в пути</h2>
+          <p class="text-11 text-muted" style="margin:2px 0 0;">Полная или частичная приёмка на склад в 1 клик</p>
+        </div>
+        <button id="addTransitBtn" type="button" class="btn btn-sm btn-sky">+ Заказ</button>
+      </div>
+      <div id="transitList" class="cards-grid"></div>
+    </section>
+
+    <!-- TAB 4: CALCULATOR -->
+    <section id="view-calc" class="tab-view hidden">
+      <div class="card" style="gap:14px;">
+        <div class="flex items-center justify-between gap-2" style="flex-wrap:wrap;">
+          <div>
+            <h2 style="margin:0; font-size:15px;">Калькулятор себестоимости</h2>
+            <p class="text-11 text-muted" style="margin:2px 0 0;">Пластик + фурнитура + свет + амортизация + % брака</p>
+          </div>
+          <div class="flex gap-15 items-center" style="flex-wrap:wrap;">
+            <select id="calcPresetSelect" class="select" style="width:auto; min-width:150px; min-height:36px; font-size:12px;"></select>
+            <button id="calcSavePresetBtn" type="button" class="btn btn-sm btn-outline">Сохранить пресет</button>
+            <button id="calcDelPresetBtn" type="button" class="btn btn-sm btn-rose-soft hidden" title="Удалить выбранный пресет">Удалить</button>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="calcProjectName">Название проекта</label>
+            <input id="calcProjectName" type="text" class="input" placeholder="Например, Светильник MH001" />
+          </div>
+          <div>
+            <label class="field-label" for="calcQty">Партия (шт.)</label>
+            <input id="calcQty" type="number" inputmode="numeric" min="1" step="1" class="input" />
+          </div>
+        </div>
+
+        <!-- 1. Filaments -->
+        <div class="divider">
+          <div class="flex items-center justify-between mb-2">
+            <span class="section-heading">1. Пластик (модель + AMS-сбросы)</span>
+            <button id="calcAddFilBtn" type="button" class="btn btn-sm btn-soft" style="color:var(--brand);">+ Цвет</button>
+          </div>
+          <div id="calcFilRows" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- 2. Hardware -->
+        <div class="divider">
+          <div class="flex items-center justify-between mb-2">
+            <span class="section-heading">2. Фурнитура и упаковка</span>
+            <button id="calcAddHwBtn" type="button" class="btn btn-sm btn-soft" style="color:var(--brand);">+ Позиция</button>
+          </div>
+          <div id="calcHwPresets" class="chip-row no-scrollbar mb-2"></div>
+          <div id="calcHwRows" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- 3. Time, Amortization, Scrap, Markup -->
+        <div class="divider form-grid-4">
+          <div>
+            <label class="field-label" for="calcHours">Время (ч)</label>
+            <input id="calcHours" type="number" inputmode="decimal" step="0.5" min="0" class="input" />
+          </div>
+          <div>
+            <label class="field-label" for="calcHourRate">Свет + износ (₸/ч)</label>
+            <input id="calcHourRate" type="number" inputmode="numeric" step="10" min="0" class="input" />
+          </div>
+          <div>
+            <label class="field-label" for="calcScrap">Брак (%)</label>
+            <input id="calcScrap" type="number" inputmode="numeric" step="1" min="0" max="90" class="input" />
+          </div>
+          <div>
+            <label class="field-label" for="calcMarkup">Наценка (%)</label>
+            <input id="calcMarkup" type="number" inputmode="numeric" step="10" min="0" class="input" />
+          </div>
+        </div>
+
+        <!-- Result -->
+        <div class="calc-summary">
+          <div class="calc-metrics">
+            <div>
+              <div class="text-11" style="color:#94a3b8;">Пластик (1 шт.)</div>
+              <div id="resPlastic" class="font-bold tabular" style="font-size:15px;">0 ₸</div>
+            </div>
+            <div>
+              <div class="text-11" style="color:#94a3b8;">Фурнитура (1 шт.)</div>
+              <div id="resHw" class="font-bold tabular" style="font-size:15px;">0 ₸</div>
+            </div>
+            <div>
+              <div class="text-11" style="color:#94a3b8;">Себестоимость</div>
+              <div id="resUnitCost" class="font-bold tabular" style="font-size:17px; color:#fbbf24;">0 ₸</div>
+            </div>
+            <div>
+              <div class="text-11" style="color:#94a3b8;">Цена продажи</div>
+              <div id="resSellPrice" class="font-bold tabular" style="font-size:17px; color:#34d399;">0 ₸</div>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2" style="border-top:1px solid #1e293b; padding-top:10px; flex-wrap:wrap;">
+            <div id="resBatchSummary" class="text-xs" style="color:#cbd5e1;"></div>
+            <div class="flex gap-2" style="flex-wrap:wrap;">
+              <button id="calcReserveBtn" type="button" class="btn btn-sm" style="background:#1e293b; color:#f8fafc; border:1px solid #475569;">В резерв</button>
+              <button id="calcDeductBtn" type="button" class="btn btn-sm btn-brand">Списать со склада</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mob-nav" aria-label="Мобильная навигация">
+    <button type="button" data-tab="overview" class="mob-nav-btn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      Обзор
+    </button>
+    <button type="button" data-tab="stock" class="mob-nav-btn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+      Склад
+    </button>
+    <button type="button" data-tab="buy" class="mob-nav-btn">
+      <span id="buyBadgeMob" class="nav-count hidden" style="background:var(--rose)">0</span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+      Докупить
+    </button>
+    <button type="button" data-tab="transit" class="mob-nav-btn">
+      <span id="transitBadgeMob" class="nav-count hidden" style="background:var(--sky)">0</span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+      В пути
+    </button>
+    <button type="button" data-tab="calc" class="mob-nav-btn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="8" x2="8" y1="10" y2="10"/><line x1="12" x2="12" y1="10" y2="10"/><line x1="16" x2="16" y1="10" y2="10"/><line x1="8" x2="8" y1="14" y2="14"/><line x1="12" x2="12" y1="14" y2="14"/><line x1="16" x2="16" y1="14" y2="14"/><line x1="8" x2="12" y1="18" y2="18"/><line x1="16" x2="16" y1="18" y2="18"/></svg>
+      Расчёт
+    </button>
+  </nav>
+
+  </div>
+
+  <!-- MODAL -->
+  <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div id="modalContent" class="modal-sheet"></div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span id="toastText" class="truncate"></span>
+    <button id="toastUndoBtn" type="button" class="toast-undo hidden">Отменить</button>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,3565 @@
+/* FilamentOS v5.0 — GitHub Pages + Google Sheets (Apps Script) Edition */
+(() => {
+  'use strict';
+
+  // Опционально: вставьте сюда ваш URL веб-приложения Google Apps Script (/exec),
+  // чтобы не вводить его на телефоне и ПК вручную.
+  const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwB62na5dVOsHZ77Us8RNwKuOPTDnibQoJ054YemHcwn_HtWfN9vp69JvhYRrYfEOZnOQ/exec';
+
+  const STORAGE_KEY = 'filament_os_state_v2';
+  const LEGACY_KEY = 'filament_os_state_v1';
+  const CLOUD_CFG_KEY = 'filament_os_gsheets_cloud_v1';
+  const UI_PREFS_KEY = 'filament_os_ui_prefs_v1';
+  const MAX_HISTORY = 200;
+
+  const TARE_PRESETS = [
+    { label: 'Стандарт пластик (200 г)', grams: 200 },
+    { label: 'Bambu Lab пластик (250 г)', grams: 250 },
+    { label: 'KEXCELLED пластик (220 г)', grams: 220 },
+    { label: 'LB / San Ci / Tian Ran (210 г)', grams: 210 },
+    { label: 'SUNLU / JAYO пластик (200 г)', grams: 200 },
+    { label: 'Polymaker картон (140 г)', grams: 140 },
+    { label: 'Без тары / Refill (0 г)', grams: 0 }
+  ];
+
+  const DEFAULT_STATE = {
+    version: 4,
+    updatedAt: 0,
+    spools: [
+      { id: 'F-01', mat: 'PLA', finish: 'Matte', color: 'Чёрный', hex: '#1f2328', brand: 'Склад', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 350, price: 3100, note: 'Корпуса, рамки', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-02', mat: 'PLA', finish: 'Matte', color: 'Белый', hex: '#f4f4f0', brand: 'Склад', initial: 1000, net: 800, reserved: 0, tare: 200, min: 350, price: 3100, note: 'Плафоны, циферблаты', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-03', mat: 'PLA', finish: 'Базовый', color: 'Красный', hex: '#dc2626', brand: 'Склад', initial: 1000, net: 800, reserved: 0, tare: 200, min: 250, price: 2700, note: 'Логотипы, акценты', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-04', mat: 'PLA', finish: 'Базовый', color: 'Жёлтый', hex: '#eab308', brand: 'Склад', initial: 1000, net: 900, reserved: 0, tare: 200, min: 250, price: 2700, note: 'Акценты', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-05', mat: 'PLA', finish: 'Базовый', color: 'Голубой', hex: '#38bdf8', brand: 'Склад', initial: 1000, net: 900, reserved: 0, tare: 200, min: 250, price: 2700, note: 'Акценты', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-06', mat: 'PETG', finish: 'Прозрачный', color: 'Прозрачный', hex: '#e2e8f0', brand: 'Склад', initial: 1000, net: 800, reserved: 0, tare: 200, min: 350, price: 2000, note: 'Рассеиватели ламп', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-07', mat: 'PLA', finish: 'Базовый', color: 'Чёрный', hex: '#111827', brand: 'Склад', initial: 1000, net: 500, reserved: 0, tare: 200, min: 350, price: 2700, note: 'База / черновики', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-08', mat: 'TPU', finish: '95A', color: 'Чёрный', hex: '#18181b', brand: 'Склад', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 250, price: 3800, note: 'Накладки на дно ламп', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-09', mat: 'TPU', finish: '95A', color: 'Белый', hex: '#f8fafc', brand: 'Склад', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 250, price: 3800, note: 'Накладки, чехлы', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-10', mat: 'PETG', finish: 'Базовый', color: 'Белый', hex: '#ffffff', brand: 'Склад', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 350, price: 1800, note: 'Корпуса, рассеиватели', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-11', mat: 'PETG', finish: 'Прозрачный', color: 'Прозрачный голубой', hex: '#60a5fa', brand: 'CAIGE (彩格)', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 250, price: 2360, note: 'Декор, техдетали', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-12', mat: 'PETG', finish: 'Прозрачный', color: 'Чистый прозрачный', hex: '#f1f5f9', brand: 'Склад', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 350, price: 2000, note: 'Рассеиватели ламп', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-13', mat: 'PETG', finish: 'Базовый', color: 'Серый', hex: '#64748b', brand: 'Склад', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 350, price: 1800, note: 'Корпуса, крепления', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-14', mat: 'PETG', finish: 'Базовый', color: 'Белая кость', hex: '#efe8d8', brand: 'Склад', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 350, price: 1800, note: 'Тёплые корпуса часов', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-15', mat: 'PETG', finish: 'Базовый', color: 'Ярко-оранжевый', hex: '#f97316', brand: 'Склад', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 250, price: 1800, note: 'Акценты, защёлки', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-16', mat: 'PLA', finish: 'Matte', color: 'Зелёный армейский', hex: '#4d5d42', brand: 'Склад', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 250, price: 3100, note: 'Интерьерные лампы', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-17', mat: 'PLA', finish: 'Мраморный', color: 'Мраморный', hex: '#d6d3d1', brand: 'B.BAMBOO', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 250, price: 3400, note: 'Закалённое сопло 0.4/0.6', lastDried: '', flow: '', kFactor: '' },
+      { id: 'F-18', mat: 'PLA', finish: 'Silk', color: 'Разноцветный Candy', hex: '#ec4899', brand: 'PLA+ Silk', initial: 1000, net: 1000, reserved: 0, tare: 200, min: 250, price: 3000, note: 'Декор', lastDried: '', flow: '', kFactor: '' }
+    ],
+    hardware: [
+      { id: 'H-01', name: 'LED-модуль MH001', qty: 10, min: 5, price: 2500, platform: 'Pinduoduo', note: 'Светильники' },
+      { id: 'H-02', name: 'Часовой механизм', qty: 8, min: 4, price: 800, platform: 'Pinduoduo', note: 'Настенные часы' },
+      { id: 'H-03', name: 'Цоколь E14/E27 + провод', qty: 6, min: 3, price: 1200, platform: 'Kaspi', note: 'Настольные лампы' },
+      { id: 'H-04', name: 'Магниты (набор)', qty: 20, min: 10, price: 300, platform: 'Ozon', note: 'Крышки, крепления' },
+      { id: 'H-05', name: 'Упаковка / коробка', qty: 15, min: 10, price: 450, platform: 'Kaspi', note: 'Отправка заказов' }
+    ],
+    transit: [
+      { id: 'T-01', kind: 'filament', date: '2026-12-13', mat: 'PETG', finish: 'Базовый', color: 'Серый', hex: '#64748b', brand: 'SUNLU (Refill)', qty: 1, gramsPerRoll: 1000, price: 2561, platform: 'Pinduoduo', track: '', eta: '2026-12-26', note: 'Пример заказа — нажмите Принять' }
+    ],
+    toBuy: [
+      { id: 'B-01', priority: 'high', platform: 'Pinduoduo', mat: 'PETG', finish: 'Matte', color: 'Чёрный', hex: '#18181b', brand: 'Lan Bo Da Yin (LB)', cnQuery: '兰博 PETG 哑光 黑色', qty: 1, price: 2200, note: 'Основания ламп, таблички, часы' },
+      { id: 'B-02', priority: 'high', platform: 'Pinduoduo', mat: 'PLA', finish: 'Matte', color: 'Пастельный беж (LBEG)', hex: '#e5d5c0', brand: 'KEXCELLED K5 PLA M', cnQuery: 'KEXCELLED 哑光 PLA', qty: 1, price: 3550, note: 'Витринные плафоны и циферблаты' },
+      { id: 'B-03', priority: 'high', platform: 'Pinduoduo', mat: 'PLA', finish: 'Matte', color: 'Пастельный зелёный / розовый', hex: '#a7c4b5', brand: 'KEXCELLED K5 PLA M', cnQuery: 'KEXCELLED 哑光 PLA', qty: 2, price: 3550, note: 'Пастельная серия светильников' },
+      { id: 'B-04', priority: 'med', platform: 'Pinduoduo', mat: 'PETG', finish: 'Пастель / Полупрозр.', color: 'Макарон / Полупрозрачный', hex: '#cbd5e1', brand: 'KEXCELLED HS PETG', cnQuery: 'KEXCELLED PETG 透明', qty: 1, price: 2750, note: 'Термостойкие корпуса и рассеиватели' },
+      { id: 'B-05', priority: 'med', platform: 'Pinduoduo', mat: 'PLA', finish: 'Silk', color: 'Золото (однотонный)', hex: '#d4af37', brand: 'Lan Bo Da Yin (LB)', cnQuery: '兰博 PLA 丝绸 金色', qty: 1, price: 2671, note: 'Стрелки и цифры часов' }
+    ],
+    calc: {
+      projectName: 'Светильник MH001',
+      filaments: [
+        { spoolId: 'F-01', grams: 110 },
+        { spoolId: 'F-06', grams: 45 }
+      ],
+      hardware: [
+        { hwId: 'H-01', name: 'LED-модуль MH001', qty: 1, price: 2500 }
+      ],
+      hours: 4.5,
+      hourRate: 150,
+      scrapPct: 5,
+      qty: 1,
+      markup: 100
+    },
+    presets: [
+      {
+        id: 'P-1',
+        name: 'Светильник MH001',
+        filaments: [{ spoolId: 'F-01', grams: 110 }, { spoolId: 'F-06', grams: 45 }],
+        hardware: [{ hwId: 'H-01', name: 'LED-модуль MH001', qty: 1, price: 2500 }],
+        hours: 4.5,
+        hourRate: 150,
+        scrapPct: 5,
+        markup: 100
+      }
+    ],
+    history: []
+  };
+
+  // --- Utilities ---
+  function clone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function safeHex(val, fallback = '#94a3b8') {
+    const s = String(val || '').trim();
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s : fallback;
+  }
+
+  function esc(str) {
+    return String(str ?? '').replace(/[&<>"']/g, m => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[m]));
+  }
+
+  function fmtNum(n) {
+    return Math.round(Number(n) || 0).toLocaleString('ru-RU');
+  }
+
+  function todayIso() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function currentMonthIso() {
+    return new Date().toISOString().slice(0, 7);
+  }
+
+  function nowTime() {
+    const d = new Date();
+    return `${d.toISOString().slice(5, 10)} ${d.toTimeString().slice(0, 5)}`;
+  }
+
+  function daysSince(isoDate) {
+    if (!isoDate) return null;
+    const ms = Date.now() - new Date(isoDate + 'T00:00:00').getTime();
+    if (!Number.isFinite(ms)) return null;
+    return Math.floor(ms / 86400000);
+  }
+
+  function isTransparent(spool) {
+    const s = `${spool.finish || ''} ${spool.color || ''}`.toLowerCase();
+    return s.includes('прозр');
+  }
+
+  function shortFinish(f) {
+    const s = (f || '').toLowerCase();
+    if (s.includes('matte') || s.includes('мат')) return 'Mat';
+    if (s.includes('прозр')) return 'Прозр';
+    if (s.includes('silk')) return 'Silk';
+    if (s.includes('мрам')) return 'Мрам';
+    if (s.includes('95a')) return '95A';
+    return '';
+  }
+
+  function matBadgeClass(mat) {
+    if (mat === 'PETG') return 'badge-petg';
+    if (mat === 'TPU') return 'badge-tpu';
+    if (mat === 'PLA') return 'badge-pla';
+    return 'badge-other';
+  }
+
+  function nextSpoolIdFromList(list) {
+    const maxNum = (list || []).reduce((mx, s) => {
+      const m = String(s.id || '').match(/\d+/);
+      const n = m ? parseInt(m[0], 10) : 0;
+      return Math.max(mx, Number.isFinite(n) ? n : 0);
+    }, 0);
+    return `F-${String(maxNum + 1).padStart(2, '0')}`;
+  }
+
+  function nextSpoolId() {
+    return nextSpoolIdFromList(state.spools);
+  }
+
+  function nextHwIdFromList(list) {
+    const maxNum = (list || []).reduce((mx, h) => {
+      const m = String(h.id || '').match(/\d+/);
+      const n = m ? parseInt(m[0], 10) : 0;
+      return Math.max(mx, Number.isFinite(n) ? n : 0);
+    }, 0);
+    return `H-${String(maxNum + 1).padStart(2, '0')}`;
+  }
+
+  function nextHwId() {
+    return nextHwIdFromList(state.hardware);
+  }
+
+  function getOverdueDays(etaIso) {
+    if (!etaIso || !/^\d{4}-\d{2}-\d{2}$/.test(etaIso)) return 0;
+    const today = todayIso();
+    if (etaIso >= today) return 0;
+    const ms = new Date(today + 'T00:00:00').getTime() - new Date(etaIso + 'T00:00:00').getTime();
+    return Number.isFinite(ms) ? Math.max(1, Math.floor(ms / 86400000)) : 0;
+  }
+
+  function sanitizeState(raw) {
+    const base = clone(DEFAULT_STATE);
+    if (!raw || typeof raw !== 'object') return base;
+
+    // 1. Spools + strict ID deduplication
+    const seenIds = new Set();
+    const rawSpools = Array.isArray(raw.spools) ? raw.spools : base.spools;
+    const spools = [];
+    rawSpools.forEach((s, idx) => {
+      if (!s || typeof s !== 'object') return;
+      const net = Math.max(0, Number(s.net) || 0);
+      const initial = Math.max(net, Math.max(100, Number(s.initial) || 1000));
+      let id = String(s.id || `F-${String(idx + 1).padStart(2, '0')}`).trim();
+      if (!id || seenIds.has(id)) {
+        id = nextSpoolIdFromList(spools);
+      }
+      seenIds.add(id);
+      spools.push({
+        id,
+        mat: String(s.mat || 'PLA').trim(),
+        finish: String(s.finish || 'Базовый').trim(),
+        color: String(s.color || 'Без названия').trim(),
+        hex: safeHex(s.hex, '#94a3b8'),
+        brand: String(s.brand || 'Склад').trim(),
+        initial,
+        net,
+        reserved: Math.max(0, Number(s.reserved) || 0),
+        tare: Math.max(0, Number(s.tare) || 0),
+        min: Math.max(0, Number(s.min) || 0),
+        price: Math.max(0, Number(s.price) || 0),
+        note: String(s.note || '').trim(),
+        lastDried: String(s.lastDried || '').trim(),
+        lastUsed: String(s.lastUsed || '').trim(),
+        flow: String(s.flow || '').trim(),
+        kFactor: String(s.kFactor || '').trim()
+      });
+    });
+
+    // 1b. Hardware Stock + ID deduplication
+    const seenHwIds = new Set();
+    const rawHw = Array.isArray(raw.hardware) ? raw.hardware : base.hardware;
+    const hardware = [];
+    rawHw.forEach((h, idx) => {
+      if (!h || typeof h !== 'object') return;
+      let id = String(h.id || `H-${String(idx + 1).padStart(2, '0')}`).trim();
+      if (!id || seenHwIds.has(id)) id = nextHwIdFromList(hardware);
+      seenHwIds.add(id);
+      hardware.push({
+        id,
+        name: String(h.name || 'Комплектующая').trim(),
+        qty: Math.max(0, Math.round(Number(h.qty) || 0)),
+        min: Math.max(0, Math.round(Number(h.min) || 0)),
+        price: Math.max(0, Number(h.price) || 0),
+        platform: String(h.platform || 'Pinduoduo').trim() || 'Pinduoduo',
+        note: String(h.note || '').trim()
+      });
+    });
+
+    const transit = Array.isArray(raw.transit) ? raw.transit.filter(t => t && typeof t === 'object').map((t, idx) => {
+      const kind = t.kind === 'hardware' ? 'hardware' : 'filament';
+      return {
+        id: String(t.id || `T-${Date.now()}-${idx}`),
+        kind,
+        hwId: kind === 'hardware' ? String(t.hwId || '').trim() : '',
+        name: kind === 'hardware' ? String(t.name || t.color || 'Фурнитура').trim() : '',
+        date: String(t.date || todayIso()),
+        mat: kind === 'hardware' ? 'HW' : String(t.mat || 'PETG'),
+        finish: kind === 'hardware' ? '' : String(t.finish || 'Базовый'),
+        color: kind === 'hardware' ? String(t.name || t.color || 'Фурнитура').trim() : String(t.color || 'Без названия'),
+        hex: safeHex(t.hex, kind === 'hardware' ? '#8b5cf6' : '#38bdf8'),
+        brand: String(t.brand || 'Pinduoduo'),
+        qty: Math.max(1, Math.round(Number(t.qty) || 1)),
+        gramsPerRoll: kind === 'hardware' ? 0 : Math.max(100, Number(t.gramsPerRoll) || 1000),
+        price: Math.max(0, Number(t.price) || 0),
+        platform: String(t.platform || 'Pinduoduo').trim() || 'Pinduoduo',
+        track: String(t.track || '').trim(),
+        eta: String(t.eta || ''),
+        note: String(t.note || '')
+      };
+    }) : base.transit;
+
+    const toBuy = Array.isArray(raw.toBuy) ? raw.toBuy.filter(b => b && typeof b === 'object').map((b, idx) => {
+      const kind = b.kind === 'hardware' ? 'hardware' : 'filament';
+      return {
+        id: String(b.id || `B-${Date.now()}-${idx}`),
+        kind,
+        hwId: kind === 'hardware' ? String(b.hwId || '').trim() : '',
+        name: kind === 'hardware' ? String(b.name || b.color || 'Фурнитура').trim() : '',
+        priority: b.priority === 'high' ? 'high' : 'med',
+        platform: String(b.platform || 'Pinduoduo').trim() || 'Pinduoduo',
+        mat: kind === 'hardware' ? 'HW' : String(b.mat || 'PLA'),
+        finish: kind === 'hardware' ? '' : String(b.finish || 'Базовый'),
+        color: kind === 'hardware' ? String(b.name || b.color || 'Фурнитура').trim() : String(b.color || 'Без названия'),
+        hex: safeHex(b.hex, kind === 'hardware' ? '#8b5cf6' : '#94a3b8'),
+        brand: String(b.brand || 'Pinduoduo'),
+        cnQuery: String(b.cnQuery || ''),
+        qty: Math.max(1, Math.round(Number(b.qty) || 1)),
+        price: Math.max(0, Number(b.price) || 0),
+        note: String(b.note || '')
+      };
+    }) : base.toBuy;
+
+    // 2. Calculator (fixed NaN bug on v1 -> v2/v3 migration!)
+    const calc = {
+      ...base.calc,
+      ...(raw.calc && typeof raw.calc === 'object' ? raw.calc : {})
+    };
+    const rawScrap = Number(calc.scrapPct);
+    calc.scrapPct = Number.isFinite(rawScrap) ? Math.max(0, Math.min(90, rawScrap)) : 5;
+    calc.hours = Math.max(0, Number(calc.hours) || 0);
+    calc.hourRate = Math.max(0, Number(calc.hourRate) || 0);
+    calc.qty = Math.max(1, Math.round(Number(calc.qty) || 1));
+    calc.markup = Math.max(0, Number(calc.markup) || 0);
+    calc.filaments = Array.isArray(calc.filaments) && calc.filaments.length
+      ? calc.filaments.filter(f => f && typeof f === 'object').map(f => ({
+          spoolId: String(f.spoolId || ''),
+          grams: Math.max(0, Number(f.grams) || 0)
+        }))
+      : [{ spoolId: spools[0]?.id || '', grams: 100 }];
+    if (!calc.filaments.length) calc.filaments = [{ spoolId: spools[0]?.id || '', grams: 100 }];
+    calc.hardware = Array.isArray(calc.hardware)
+      ? calc.hardware.filter(h => h && typeof h === 'object').map(h => ({
+          hwId: String(h.hwId || '').trim(),
+          name: String(h.name || ''),
+          qty: Math.max(1, Number(h.qty) || 1),
+          price: Math.max(0, Number(h.price) || 0)
+        }))
+      : [];
+
+    // 3. Sanitize Presets
+    const presets = Array.isArray(raw.presets)
+      ? raw.presets.filter(p => p && typeof p === 'object' && String(p.name || '').trim()).map((p, idx) => {
+          const pScrap = Number(p.scrapPct);
+          return {
+            id: String(p.id || `P-${Date.now()}-${idx}`),
+            name: String(p.name).trim(),
+            filaments: Array.isArray(p.filaments) && p.filaments.length
+              ? p.filaments.filter(f => f && typeof f === 'object').map(f => ({
+                  spoolId: String(f.spoolId || ''),
+                  grams: Math.max(0, Number(f.grams) || 0)
+                }))
+              : [{ spoolId: spools[0]?.id || '', grams: 50 }],
+            hardware: Array.isArray(p.hardware)
+              ? p.hardware.filter(h => h && typeof h === 'object').map(h => ({
+                  hwId: String(h.hwId || '').trim(),
+                  name: String(h.name || ''),
+                  qty: Math.max(1, Number(h.qty) || 1),
+                  price: Math.max(0, Number(h.price) || 0)
+                }))
+              : [],
+            hours: Math.max(0, Number(p.hours) || 0),
+            hourRate: Number.isFinite(Number(p.hourRate)) ? Math.max(0, Number(p.hourRate)) : 150,
+            scrapPct: Number.isFinite(pScrap) ? Math.max(0, Math.min(90, pScrap)) : 5,
+            markup: Number.isFinite(Number(p.markup)) ? Math.max(0, Number(p.markup)) : 100
+          };
+        })
+      : base.presets;
+
+    // 4. Sanitize History
+    const history = Array.isArray(raw.history)
+      ? raw.history.filter(h => h && typeof h === 'object' && h.text).slice(0, MAX_HISTORY).map((h, idx) => ({
+          id: h.id || (Date.now() + idx),
+          at: String(h.at || ''),
+          month: String(h.month || ''),
+          type: String(h.type || 'info'),
+          text: String(h.text),
+          grams: Math.max(0, Number(h.grams) || 0),
+          hwQty: Math.max(0, Number(h.hwQty) || 0),
+          cost: Math.max(0, Number(h.cost) || 0),
+          mat: String(h.mat || '')
+        }))
+      : [];
+
+    return {
+      version: 4,
+      updatedAt: Math.max(0, Number(raw.updatedAt) || 0),
+      spools,
+      hardware,
+      transit,
+      toBuy,
+      calc,
+      presets,
+      history
+    };
+  }
+
+  function loadState() {
+    try {
+      const rawV2 = localStorage.getItem(STORAGE_KEY);
+      if (rawV2) return sanitizeState(JSON.parse(rawV2));
+      const rawV1 = localStorage.getItem(LEGACY_KEY);
+      if (rawV1) return sanitizeState(JSON.parse(rawV1));
+    } catch (e) {}
+    return clone(DEFAULT_STATE);
+  }
+
+  function loadCloudCfg() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}');
+      return {
+        scriptUrl: String(raw.scriptUrl || DEFAULT_SCRIPT_URL || '').trim(),
+        sessionToken: String(raw.sessionToken || '').trim(),
+        user: String(raw.user || '').trim(),
+        autoSync: raw.autoSync !== false,
+        lastSyncText: String(raw.lastSyncText || ''),
+        lastSyncedUpdatedAt: Math.max(0, Number(raw.lastSyncedUpdatedAt) || 0)
+      };
+    } catch (e) {
+      return {
+        scriptUrl: String(DEFAULT_SCRIPT_URL || '').trim(),
+        sessionToken: '',
+        user: '',
+        autoSync: true,
+        lastSyncText: '',
+        lastSyncedUpdatedAt: 0
+      };
+    }
+  }
+
+  function getScriptUrl() {
+    return String(cloudCfg.scriptUrl || DEFAULT_SCRIPT_URL || '').trim();
+  }
+
+  function isValidScriptUrl(url) {
+    return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?.*)?$/.test(String(url || '').trim());
+  }
+
+  async function callSheetsApi(payload, { keepalive = false } = {}) {
+    const url = getScriptUrl();
+    if (!url) throw new Error('NO_SCRIPT_URL');
+    const bodyStr = JSON.stringify(payload);
+    const opts = {
+      method: 'POST',
+      redirect: 'follow',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: bodyStr
+    };
+    if (keepalive && bodyStr.length < 60000) {
+      opts.keepalive = true;
+    }
+    const res = await fetch(url, opts);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      throw new Error('INVALID_JSON');
+    }
+  }
+
+  function setLastSyncedTs(ts) {
+    lastSyncedUpdatedAt = Math.max(0, Number(ts) || 0);
+    cloudCfg.lastSyncedUpdatedAt = lastSyncedUpdatedAt;
+    saveCloudCfg();
+  }
+
+  function saveCloudCfg() {
+    try {
+      localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cloudCfg));
+    } catch (e) {}
+  }
+
+  const VALID_OV_SORTS = new Set(['default', 'deficit', 'net-asc', 'net-desc', 'alpha', 'stale']);
+  function loadUiPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(UI_PREFS_KEY) || '{}');
+      return {
+        overviewMode: raw.overviewMode === 'table' ? 'table' : 'grid',
+        overviewSort: VALID_OV_SORTS.has(raw.overviewSort) ? raw.overviewSort : 'default'
+      };
+    } catch (e) {
+      return { overviewMode: 'grid', overviewSort: 'default' };
+    }
+  }
+
+  function saveUiPrefs() {
+    try {
+      localStorage.setItem(UI_PREFS_KEY, JSON.stringify(uiPrefs));
+    } catch (e) {}
+  }
+
+  // --- App State ---
+  let state = loadState();
+  let cloudCfg = loadCloudCfg();
+  let uiPrefs = loadUiPrefs();
+  let currentUser = '';
+  let activeTab = 'overview';
+  let ovFilterMat = 'ALL';
+  let ovFilterLow = false;
+  let syncStatus = 'idle'; // idle | syncing | synced | error | offline
+  let isSyncing = false;
+  let isPulling = false;
+  let lastSyncedUpdatedAt = Number(cloudCfg.lastSyncedUpdatedAt) || 0;
+  let isDirty = (Number(state.updatedAt) || 0) > lastSyncedUpdatedAt;
+  let pendingSync = false;
+  let syncDebounceTimer = null;
+  let stockMode = 'filament'; // filament | hardware
+  let stockFilterMat = 'ALL';
+  let hwFilterLow = false;
+  let stockFilterMin300 = false;
+  let stockFilterLow = false;
+  let stockFilterStale = false;
+  let stockSearchQuery = '';
+  let buyFilterPlatform = 'ALL';
+  let activePresetId = '';
+
+  let undoSnapshot = null;
+  let toastTimer = null;
+
+  function saveState(options = {}) {
+    const { skipCloud = false, touchTimestamp = true } = options;
+    if (touchTimestamp) {
+      state.updatedAt = Date.now();
+      isDirty = true;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      showToast('Ошибка: память браузера переполнена, сделайте JSON-бэкап!');
+    }
+    if (!skipCloud && cloudCfg.autoSync && currentUser && navigator.onLine !== false) {
+      scheduleCloudPush();
+    }
+  }
+
+  function scheduleCloudPush() {
+    clearTimeout(syncDebounceTimer);
+    syncDebounceTimer = setTimeout(() => {
+      syncDebounceTimer = null;
+      pushToCloud({ silent: true, force: false });
+    }, 900);
+  }
+
+  function canonicalStateJson(st) {
+    if (!st || typeof st !== 'object') return '';
+    const copy = sanitizeState(st);
+    copy.updatedAt = 0;
+    return JSON.stringify(copy);
+  }
+
+  function flushPendingPushKeepalive() {
+    if (!syncDebounceTimer || !currentUser || !cloudCfg.autoSync || !cloudCfg.sessionToken || !getScriptUrl() || navigator.onLine === false) return;
+    clearTimeout(syncDebounceTimer);
+    syncDebounceTimer = null;
+    try {
+      callSheetsApi({
+        action: 'push',
+        token: cloudCfg.sessionToken,
+        state,
+        baseUpdatedAt: lastSyncedUpdatedAt,
+        force: false
+      }, { keepalive: true })
+        .then(data => {
+          if (data && data.ok && data.updatedAt) {
+            state.updatedAt = Number(data.updatedAt) || state.updatedAt;
+            setLastSyncedTs(state.updatedAt);
+            isDirty = false;
+            saveState({ skipCloud: true, touchTimestamp: false });
+          }
+        })
+        .catch(() => {});
+    } catch (e) {}
+  }
+
+  function syncAuthUrlUi(forceShow = false) {
+    const url = getScriptUrl();
+    const wrap = document.getElementById('authScriptWrap');
+    const savedRow = document.getElementById('authScriptSavedRow');
+    const inp = document.getElementById('authScriptUrl');
+    if (inp) inp.value = url;
+    const hasUrl = isValidScriptUrl(url);
+    if (wrap) wrap.classList.toggle('hidden', hasUrl && !forceShow);
+    if (savedRow) savedRow.classList.toggle('hidden', !hasUrl || forceShow);
+  }
+
+  function showAuthGate(message = '', { showUrlField = false } = {}) {
+    currentUser = '';
+    closeModal();
+    document.getElementById('appShell').classList.add('hidden');
+    document.getElementById('authGate').classList.remove('hidden');
+    document.getElementById('authChecking').classList.add('hidden');
+    document.getElementById('authForm').classList.remove('hidden');
+    syncAuthUrlUi(showUrlField);
+    const errEl = document.getElementById('authError');
+    if (message) {
+      errEl.textContent = message;
+      errEl.classList.remove('hidden');
+    } else {
+      errEl.classList.add('hidden');
+    }
+  }
+
+  async function enterApp(user) {
+    currentUser = user;
+    const chk = document.getElementById('authChecking');
+    chk.textContent = 'Загрузка данных из Google Таблицы...';
+    chk.classList.remove('hidden');
+    document.getElementById('authForm').classList.add('hidden');
+    if (cloudCfg.autoSync && navigator.onLine !== false && getScriptUrl()) {
+      await pullFromCloud(true, { skipRender: true });
+    }
+    if (!currentUser) return;
+    document.getElementById('authGate').classList.add('hidden');
+    document.getElementById('appShell').classList.remove('hidden');
+    renderActiveView();
+  }
+
+  async function checkSession() {
+    const url = getScriptUrl();
+    if (!isValidScriptUrl(url)) {
+      showAuthGate('', { showUrlField: true });
+      return;
+    }
+    if (!cloudCfg.sessionToken) {
+      showAuthGate('');
+      return;
+    }
+    if (navigator.onLine === false) {
+      enterApp(cloudCfg.user || 'Altinbek');
+      return;
+    }
+    try {
+      const data = await callSheetsApi({ action: 'check', token: cloudCfg.sessionToken });
+      if (data && data.authenticated) {
+        cloudCfg.user = data.user || cloudCfg.user || 'Altinbek';
+        saveCloudCfg();
+        enterApp(cloudCfg.user);
+        return;
+      }
+      cloudCfg.sessionToken = '';
+      saveCloudCfg();
+      showAuthGate('');
+    } catch (err) {
+      if (cloudCfg.user) {
+        enterApp(cloudCfg.user);
+        showToast('Нет связи с Google Таблицей — открыт локальный кэш');
+        return;
+      }
+      showAuthGate('Не удалось подключиться к Google Apps Script. Проверьте URL и доступ веб-приложения.');
+    }
+  }
+
+  async function pullFromCloud(silent = false, { skipRender = false } = {}) {
+    if (!currentUser || !cloudCfg.sessionToken || !getScriptUrl()) return false;
+    if (silent && (isSyncing || isPulling || syncDebounceTimer)) return false;
+    if (navigator.onLine === false) {
+      syncStatus = 'offline';
+      updateOnlineStatus();
+      if (!silent) showToast('Нет подключения к интернету');
+      return false;
+    }
+    isPulling = true;
+    syncStatus = 'syncing';
+    updateOnlineStatus();
+    try {
+      const data = await callSheetsApi({ action: 'pull', token: cloudCfg.sessionToken });
+      if (data && data.unauthorized) {
+        cloudCfg.sessionToken = '';
+        saveCloudCfg();
+        showAuthGate('Сессия истекла — войдите снова');
+        return false;
+      }
+      if (!data || !data.ok) throw new Error((data && data.error) || 'Invalid response');
+      if (data.empty || !data.state) {
+        setLastSyncedTs(0);
+        syncStatus = 'synced';
+        updateOnlineStatus();
+        if (silent && state.spools.length) {
+          pushToCloud({ silent: true, force: true });
+        } else if (!silent) {
+          showToast('В Google Таблице ещё пусто — нажмите «В Таблицу» для первой загрузки');
+        }
+        return true;
+      }
+      const remoteTs = Number(data.updatedAt) || 0;
+      if (silent && remoteTs === lastSyncedUpdatedAt && !isDirty) {
+        syncStatus = 'synced';
+        updateOnlineStatus();
+        return true;
+      }
+      if (silent && isDirty && remoteTs > lastSyncedUpdatedAt) {
+        if (canonicalStateJson(state) === canonicalStateJson(data.state)) {
+          state.updatedAt = remoteTs;
+          setLastSyncedTs(remoteTs);
+          isDirty = false;
+          saveState({ skipCloud: true, touchTimestamp: false });
+          syncStatus = 'synced';
+          updateOnlineStatus();
+          return true;
+        }
+        syncStatus = 'error';
+        updateOnlineStatus();
+        openCloudConflictModal({ serverUpdatedAt: remoteTs, serverState: data.state });
+        return false;
+      }
+      if (!silent || remoteTs > lastSyncedUpdatedAt || !isDirty) {
+        state = sanitizeState(data.state);
+        state.updatedAt = remoteTs || Date.now();
+        setLastSyncedTs(state.updatedAt);
+        isDirty = false;
+        saveState({ skipCloud: true, touchTimestamp: false });
+        if (!skipRender) renderActiveView();
+      } else if (isDirty) {
+        pushToCloud({ silent: true, force: false });
+      }
+      cloudCfg.lastSyncText = new Date().toTimeString().slice(0, 5);
+      saveCloudCfg();
+      syncStatus = 'synced';
+      updateOnlineStatus();
+      if (!silent) showToast('Данные загружены из Google Таблицы');
+      return true;
+    } catch (err) {
+      syncStatus = 'error';
+      updateOnlineStatus();
+      if (!silent) showToast('Google Таблица недоступна');
+      return false;
+    } finally {
+      isPulling = false;
+    }
+  }
+
+  async function pushToCloud({ silent = false, force = false } = {}) {
+    if (!currentUser || !cloudCfg.sessionToken || !getScriptUrl()) return false;
+    if (navigator.onLine === false) {
+      syncStatus = 'offline';
+      updateOnlineStatus();
+      if (!silent) showToast('Нет подключения к интернету');
+      return false;
+    }
+    if (isSyncing) {
+      pendingSync = true;
+      return false;
+    }
+    isSyncing = true;
+    pendingSync = false;
+    syncStatus = 'syncing';
+    updateOnlineStatus();
+    try {
+      const data = await callSheetsApi({
+        action: 'push',
+        token: cloudCfg.sessionToken,
+        state,
+        baseUpdatedAt: lastSyncedUpdatedAt,
+        force
+      });
+      if (data && data.unauthorized) {
+        cloudCfg.sessionToken = '';
+        saveCloudCfg();
+        showAuthGate('Сессия истекла — войдите снова');
+        return false;
+      }
+      if (data && data.conflict) {
+        if (data.serverState && canonicalStateJson(state) === canonicalStateJson(data.serverState)) {
+          state.updatedAt = Number(data.serverUpdatedAt) || Date.now();
+          setLastSyncedTs(state.updatedAt);
+          isDirty = false;
+          saveState({ skipCloud: true, touchTimestamp: false });
+          syncStatus = 'synced';
+          updateOnlineStatus();
+          if (!silent) showToast('Данные уже актуальны в Google Таблице');
+          return true;
+        }
+        syncStatus = 'error';
+        updateOnlineStatus();
+        openCloudConflictModal(data);
+        return false;
+      }
+      if (!data || !data.ok) throw new Error((data && data.error) || 'Push failed');
+      state.updatedAt = Number(data.updatedAt) || Date.now();
+      setLastSyncedTs(state.updatedAt);
+      isDirty = false;
+      saveState({ skipCloud: true, touchTimestamp: false });
+      cloudCfg.lastSyncText = new Date().toTimeString().slice(0, 5);
+      saveCloudCfg();
+      syncStatus = 'synced';
+      updateOnlineStatus();
+      if (!silent) showToast('Сохранено в Google Таблицу');
+      return true;
+    } catch (err) {
+      syncStatus = 'error';
+      updateOnlineStatus();
+      if (!silent) showToast('Ошибка синхронизации с Google Таблицей');
+      return false;
+    } finally {
+      isSyncing = false;
+      if (pendingSync) {
+        pendingSync = false;
+        scheduleCloudPush();
+      }
+    }
+  }
+
+  function openCloudConflictModal(conflictData) {
+    const serverTime = conflictData.serverUpdatedAt
+      ? new Date(conflictData.serverUpdatedAt).toLocaleString('ru-RU')
+      : 'недавно';
+    openModal({
+      title: 'Конфликт синхронизации',
+      bodyHtml: `
+        <p class="text-sm" style="margin:0;">
+          В облаке обнаружены более свежие изменения с другого устройства (<strong>${esc(serverTime)}</strong>).
+          Выберите, какую версию оставить:
+        </p>
+      `,
+      footHtml: `
+        <button id="confOverwriteBtn" type="button" class="btn btn-rose-soft">Оставить мои</button>
+        <button id="confPullBtn" type="button" class="btn btn-brand flex-1">Загрузить из облака</button>
+      `
+    });
+    document.getElementById('confPullBtn').addEventListener('click', () => {
+      closeModal();
+      if (conflictData.serverState) {
+        pushUndoSnapshot();
+        state = sanitizeState(conflictData.serverState);
+        state.updatedAt = Number(conflictData.serverUpdatedAt) || Date.now();
+        setLastSyncedTs(state.updatedAt);
+        isDirty = false;
+        saveState({ skipCloud: true, touchTimestamp: false });
+        syncStatus = 'synced';
+        renderActiveView();
+        showToast('Загружена свежая версия из облака', true);
+      } else {
+        pullFromCloud(false);
+      }
+    });
+    document.getElementById('confOverwriteBtn').addEventListener('click', () => {
+      closeModal();
+      pushToCloud({ silent: false, force: true });
+    });
+  }
+
+  function pushUndoSnapshot() {
+    undoSnapshot = clone(state);
+  }
+
+  function logAction(type, text, meta = {}) {
+    state.history.unshift({
+      id: Date.now() + Math.random(),
+      at: nowTime(),
+      month: currentMonthIso(),
+      type,
+      text,
+      grams: Math.max(0, Number(meta.grams) || 0),
+      hwQty: Math.max(0, Number(meta.hwQty) || 0),
+      cost: Math.max(0, Number(meta.cost) || 0),
+      mat: String(meta.mat || '')
+    });
+    if (state.history.length > MAX_HISTORY) state.history.length = MAX_HISTORY;
+  }
+
+  function updateOnlineStatus() {
+    const sub = document.getElementById('statusSubtitle');
+    if (!sub) return;
+    sub.classList.remove('status-offline', 'status-synced');
+    if (navigator.onLine === false) {
+      sub.textContent = 'Оффлайн · Локальный кэш';
+      sub.classList.add('status-offline');
+      return;
+    }
+    if (syncStatus === 'syncing') {
+      sub.textContent = 'Облако · Синхронизация...';
+    } else if (syncStatus === 'error') {
+      sub.textContent = 'Облако · Ошибка синхр.';
+      sub.classList.add('status-offline');
+    } else {
+      sub.textContent = cloudCfg.lastSyncText ? `Sheets · ${cloudCfg.lastSyncText}` : 'Google Таблицы · Готово';
+      sub.classList.add('status-synced');
+    }
+  }
+
+  function showToast(msg, withUndo = false) {
+    const toast = document.getElementById('toast');
+    const txt = document.getElementById('toastText');
+    const undoBtn = document.getElementById('toastUndoBtn');
+    txt.textContent = msg;
+    undoBtn.classList.toggle('hidden', !withUndo || !undoSnapshot);
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('show');
+    }, withUndo ? 6000 : 2600);
+  }
+
+  function copyText(text, label = 'Скопировано') {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast(label)).catch(() => fallbackCopy(text, label));
+    } else {
+      fallbackCopy(text, label);
+    }
+  }
+
+  function fallbackCopy(text, label) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast(label); } catch (e) { showToast('Не удалось скопировать'); }
+    document.body.removeChild(ta);
+  }
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Файл ${filename} сохранён`);
+  }
+
+  // --- Core Inventory Logic (Group-Aware + Reserve-Aware + ё/е Normalized) ---
+  function normPart(v) {
+    return String(v || '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
+  }
+
+  function normKey(mat, finish, color) {
+    return `${normPart(mat)}|${normPart(finish)}|${normPart(color)}`;
+  }
+
+  function spoolAvail(s) {
+    return (Number(s.net) || 0) - (Number(s.reserved) || 0);
+  }
+
+  function isStaleSpool(s) {
+    if ((Number(s.net) || 0) <= 0 || !s.lastUsed) return false;
+    const d = daysSince(s.lastUsed);
+    return d !== null && d >= 60;
+  }
+
+  function spoolCostPerGram(s) {
+    return (Number(s.price) || 0) / Math.max(100, Number(s.initial) || 1000);
+  }
+
+  function buildInventoryStats() {
+    const groupNet = new Map();
+    const groupRes = new Map();
+    const groupAvail = new Map();
+    const groupMin = new Map();
+    const groupTransit = new Map();
+
+    state.spools.forEach(s => {
+      const k = normKey(s.mat, s.finish, s.color);
+      const net = Number(s.net) || 0;
+      const res = Number(s.reserved) || 0;
+      groupNet.set(k, (groupNet.get(k) || 0) + net);
+      groupRes.set(k, (groupRes.get(k) || 0) + res);
+      groupMin.set(k, Math.max(groupMin.get(k) || 0, Number(s.min) || 0));
+    });
+
+    groupNet.forEach((net, k) => {
+      groupAvail.set(k, net - (groupRes.get(k) || 0));
+    });
+
+    state.transit.forEach(t => {
+      if (t.kind === 'hardware') return;
+      const k = normKey(t.mat, t.finish, t.color);
+      const g = (Number(t.qty) || 1) * (Number(t.gramsPerRoll) || 1000);
+      groupTransit.set(k, (groupTransit.get(k) || 0) + g);
+    });
+
+    return { groupNet, groupRes, groupAvail, groupMin, groupTransit };
+  }
+
+  function getSpoolStatus(spool, stats) {
+    const st = stats || buildInventoryStats();
+    const k = normKey(spool.mat, spool.finish, spool.color);
+    const totalAvail = st.groupAvail.has(k) ? st.groupAvail.get(k) : spoolAvail(spool);
+    const totalTransit = st.groupTransit.get(k) || 0;
+    const targetMin = st.groupMin.get(k) || spool.min;
+
+    if (totalAvail < targetMin) {
+      if (totalAvail + totalTransit >= targetMin) {
+        return { code: 'transit', label: `Едет +${(totalTransit / 1000).toFixed(1)} кг`, dot: 'dot-transit', badge: 'badge-transit' };
+      }
+      return { code: 'low', label: 'Докупить', dot: 'dot-low', badge: 'badge-low' };
+    }
+    if (totalTransit > 0) {
+      return { code: 'ok_transit', label: 'В норме · Едет', dot: 'dot-transit', badge: 'badge-ok' };
+    }
+    if (spoolAvail(spool) < spool.min && totalAvail >= targetMin) {
+      return { code: 'ok_backup', label: 'Есть запас', dot: 'dot-ok', badge: 'badge-ok' };
+    }
+    return { code: 'ok', label: 'В норме', dot: 'dot-ok', badge: 'badge-ok' };
+  }
+
+  function getDeficitGroups() {
+    const stats = buildInventoryStats();
+    const seen = new Set();
+    const groups = [];
+    state.spools.forEach(s => {
+      const k = normKey(s.mat, s.finish, s.color);
+      if (seen.has(k)) return;
+      seen.add(k);
+      const totalNet = stats.groupNet.get(k) || 0;
+      const totalRes = stats.groupRes.get(k) || 0;
+      const totalAvail = totalNet - totalRes;
+      const totalTransit = stats.groupTransit.get(k) || 0;
+      const minNeed = stats.groupMin.get(k) || s.min;
+      if (totalAvail < minNeed && (totalAvail + totalTransit) < minNeed) {
+        groups.push({ rep: s, totalNet, totalRes, totalAvail, minNeed });
+      }
+    });
+    return groups;
+  }
+
+  function getHwInTransitQty(hw) {
+    const nameKey = normPart(hw.name);
+    return state.transit
+      .filter(t => t.kind === 'hardware' && ((t.hwId && t.hwId === hw.id) || (!t.hwId && normPart(t.name) === nameKey)))
+      .reduce((sum, t) => sum + (Number(t.qty) || 0), 0);
+  }
+
+  function getHwStatus(hw) {
+    const inTransit = getHwInTransitQty(hw);
+    if (hw.qty < hw.min) {
+      if (hw.qty + inTransit >= hw.min) {
+        return { code: 'transit', label: `Едет +${inTransit} шт.`, dot: 'dot-transit', badge: 'badge-transit' };
+      }
+      return { code: 'low', label: 'Докупить', dot: 'dot-low', badge: 'badge-low' };
+    }
+    if (inTransit > 0) {
+      return { code: 'ok_transit', label: `В норме · +${inTransit} в пути`, dot: 'dot-transit', badge: 'badge-ok' };
+    }
+    return { code: 'ok', label: 'В норме', dot: 'dot-ok', badge: 'badge-ok' };
+  }
+
+  function getHwDeficits() {
+    return state.hardware.filter(h => getHwStatus(h).code === 'low');
+  }
+
+  function needsDrying(spool) {
+    if (spool.mat !== 'PETG' && spool.mat !== 'TPU' && spool.mat !== 'PA' && spool.mat !== 'ASA') return false;
+    const d = daysSince(spool.lastDried);
+    return d === null || d > 14;
+  }
+
+  // --- Lazy Rendering ---
+  function renderActiveView() {
+    updateOnlineStatus();
+    renderKPIs();
+    renderTabsState();
+    if (activeTab === 'overview') renderOverview();
+    else if (activeTab === 'stock') renderStock();
+    else if (activeTab === 'buy') renderBuy();
+    else if (activeTab === 'transit') renderTransit();
+    else if (activeTab === 'calc') renderCalc();
+  }
+
+  function renderTabsState() {
+    document.querySelectorAll('.tab-view').forEach(v => v.classList.add('hidden'));
+    document.getElementById(`view-${activeTab}`).classList.remove('hidden');
+
+    document.querySelectorAll('.nav-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === activeTab);
+    });
+    document.querySelectorAll('.mob-nav-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === activeTab);
+    });
+  }
+
+  function renderKPIs() {
+    const totalNetG = state.spools.reduce((s, x) => s + (Number(x.net) || 0), 0);
+    const totalResG = state.spools.reduce((s, x) => s + (Number(x.reserved) || 0), 0);
+    const hwVal = state.hardware.reduce((s, h) => s + (Number(h.qty) || 0) * (Number(h.price) || 0), 0);
+    const totalStockVal = state.spools.reduce((s, x) => s + (Number(x.net) || 0) * spoolCostPerGram(x), 0) + hwVal;
+    const transitG = state.transit.filter(x => x.kind !== 'hardware').reduce((s, x) => s + (Number(x.qty) || 1) * (Number(x.gramsPerRoll) || 1000), 0);
+    const transitHwQty = state.transit.filter(x => x.kind === 'hardware').reduce((s, x) => s + (Number(x.qty) || 0), 0);
+    const transitVal = state.transit.reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 1), 0);
+    const overdueCount = state.transit.filter(t => getOverdueDays(t.eta) > 0).length;
+    const deficitCount = getDeficitGroups().length + getHwDeficits().length;
+    const buyCount = deficitCount + state.toBuy.length;
+    const buyBudget = state.toBuy.reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 1), 0);
+
+    document.getElementById('kpiBar').innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-top"><span>Склад</span><span class="tabular">${state.spools.length} шт.${totalResG > 0 ? ` · рез. ${(totalResG/1000).toFixed(1)}кг` : ''}</span></div>
+        <div class="kpi-val tabular">${(totalNetG / 1000).toFixed(1)} кг <span class="kpi-sub">· ${fmtNum(totalStockVal)} ₸</span></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span>В пути</span><span class="tabular" style="${overdueCount ? 'color:var(--rose); font-weight:700;' : ''}">${state.transit.length} зак.${overdueCount ? ` · ⚠${overdueCount}` : ''}</span></div>
+        <div class="kpi-val tabular" style="color:${overdueCount ? 'var(--rose)' : 'var(--sky)'};">${(transitG / 1000).toFixed(1)} кг${transitHwQty ? ` +${transitHwQty}шт` : ''} <span class="kpi-sub">· ${fmtNum(transitVal)} ₸</span></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span>Докупить</span><span class="kpi-sub tabular">~${fmtNum(buyBudget)} ₸</span></div>
+        <div class="kpi-val tabular" style="color:${deficitCount > 0 ? 'var(--rose)' : 'var(--brand)'};">${buyCount} поз.</div>
+      </div>
+    `;
+
+    ['buyBadgeDesktop', 'buyBadgeMob'].forEach(id => {
+      const el = document.getElementById(id);
+      el.textContent = buyCount;
+      el.classList.toggle('hidden', buyCount === 0);
+    });
+    ['transitBadgeDesktop', 'transitBadgeMob'].forEach(id => {
+      const el = document.getElementById(id);
+      el.textContent = state.transit.length;
+      el.classList.toggle('hidden', state.transit.length === 0);
+    });
+  }
+
+  function renderOverview() {
+    const counts = {
+      ALL: state.spools.length,
+      PLA: state.spools.filter(s => s.mat === 'PLA').length,
+      PETG: state.spools.filter(s => s.mat === 'PETG').length,
+      TPU: state.spools.filter(s => s.mat === 'TPU').length
+    };
+
+    document.querySelectorAll('.ov-mat-chip').forEach(c => {
+      const mat = c.dataset.ovMat;
+      const label = mat === 'ALL' ? 'Все' : mat;
+      c.textContent = `${label} ${counts[mat] ?? 0}`;
+      c.classList.toggle('active', mat === ovFilterMat);
+    });
+
+    const mode = uiPrefs.overviewMode || 'grid';
+    const sortMode = VALID_OV_SORTS.has(uiPrefs.overviewSort) ? uiPrefs.overviewSort : 'default';
+    const sortSel = document.getElementById('ovSortSelect');
+    if (sortSel) sortSel.value = sortMode;
+    document.getElementById('ovModeGrid').classList.toggle('active', mode === 'grid');
+    document.getElementById('ovModeTable').classList.toggle('active', mode === 'table');
+
+    const stats = buildInventoryStats();
+    const lowCount = state.spools.filter(s => getSpoolStatus(s, stats).code === 'low').length;
+    const lowBtn = document.getElementById('ovFilterLow');
+    if (lowBtn) {
+      lowBtn.textContent = lowCount > 0 ? `Дефицит ${lowCount}` : 'Дефицит';
+      lowBtn.classList.toggle('active-rose', ovFilterLow);
+    }
+
+    const list = state.spools.filter(s => {
+      if (ovFilterMat !== 'ALL' && s.mat !== ovFilterMat) return false;
+      if (ovFilterLow && getSpoolStatus(s, stats).code !== 'low') return false;
+      return true;
+    });
+
+    if (sortMode !== 'default') {
+      list.sort((a, b) => {
+        if (sortMode === 'deficit') {
+          const aLow = getSpoolStatus(a, stats).code === 'low' ? 0 : 1;
+          const bLow = getSpoolStatus(b, stats).code === 'low' ? 0 : 1;
+          if (aLow !== bLow) return aLow - bLow;
+          return (Number(a.net) || 0) - (Number(b.net) || 0);
+        }
+        if (sortMode === 'net-asc') return (Number(a.net) || 0) - (Number(b.net) || 0);
+        if (sortMode === 'net-desc') return (Number(b.net) || 0) - (Number(a.net) || 0);
+        if (sortMode === 'alpha') return String(a.color || '').localeCompare(String(b.color || ''), 'ru');
+        if (sortMode === 'stale') return daysSince(b.lastUsed) - daysSince(a.lastUsed);
+        return 0;
+      });
+    }
+
+    const container = document.getElementById('overviewContainer');
+
+    if (!list.length) {
+      container.innerHTML = `<div class="empty-state">${ovFilterLow ? 'Дефицита нет — все позиции в норме' : 'Катушки не найдены по текущему фильтру'}</div>`;
+    } else if (mode === 'grid') {
+      container.innerHTML = `
+        <div class="ov-grid">
+          ${list.map(s => {
+            const pct = Math.max(0, Math.min(100, Math.round((s.net / (s.initial || 1000)) * 100)));
+            const st = getSpoolStatus(s, stats);
+            const barColor = st.code === 'low' ? 'var(--rose)' : (pct < 40 ? 'var(--amber)' : 'var(--emerald)');
+            const sf = shortFinish(s.finish);
+            const resTitle = `Резерв ${fmtNum(s.reserved)} г · ${spoolAvail(s) < 0 ? 'нехватка ' + fmtNum(Math.abs(spoolAvail(s))) + ' г' : 'свободно ' + fmtNum(spoolAvail(s)) + ' г'}`;
+            const hex = safeHex(s.hex);
+            const isTrans = isTransparent(s);
+            const isWhite = hex.toLowerCase() === '#ffffff' || hex.toLowerCase() === '#f4f4f0';
+            const fillBg = isTrans
+              ? ''
+              : (isWhite
+                  ? 'linear-gradient(180deg, rgba(241,245,249,0.44) 0%, rgba(148,163,184,0.34) 100%)'
+                  : `color-mix(in srgb, ${hex} 34%, #0d1322)`);
+            const lineCol = isWhite ? 'rgba(248,250,252,0.72)' : `color-mix(in srgb, ${hex} 78%, #ffffff)`;
+            return `
+              <button type="button" data-ov-spool="${esc(s.id)}" class="spool-tile ${st.code === 'low' ? 'is-low' : ''}">
+                <div class="tile-level-fill ${isTrans ? 'is-transparent-fill' : ''}" style="height:${pct}%; ${fillBg ? `background:${fillBg};` : ''} --level-line:${lineCol};"></div>
+                <div class="swatch-strip ${isTrans ? 'swatch-transparent' : ''}" style="background-color:${hex};"></div>
+                <div class="tile-body">
+                  <div class="tile-head">
+                    <span class="tile-color truncate">${esc(s.color)}</span>
+                    <span class="tile-head-right">
+                      ${s.reserved > 0 ? `<span class="badge-res-mini ${s.reserved > s.net ? 'badge-low' : 'badge-reserve'}" title="${esc(resTitle)}">Р</span>` : ''}
+                      <span class="status-dot ${st.dot}" title="${esc(st.label)}"></span>
+                    </span>
+                  </div>
+                  <div class="tile-sub">
+                    <span class="truncate">${esc(s.id)}${sf ? ' · ' + esc(sf) : ''}</span>
+                  </div>
+                  <div class="tile-foot">
+                    <span class="badge ${matBadgeClass(s.mat)}">${esc(s.mat)}${sf ? `<span class="hide-xs"> ${esc(sf)}</span>` : ''}</span>
+                    <span class="tile-grams tabular">${fmtNum(s.net)}г<span class="tile-pct">${pct}%</span></span>
+                  </div>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" style="width:${pct}%; background:${barColor};"></div>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+    } else {
+      container.innerHTML = `
+        <div class="table-card">
+          <table class="ov-table">
+            <thead>
+              <tr>
+                <th>Цвет</th>
+                <th>Тип</th>
+                <th class="hide-sm">Бренд</th>
+                <th class="text-right">Нетто</th>
+                <th class="text-right">Действия</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(s => {
+                const st = getSpoolStatus(s, stats);
+                return `
+                  <tr>
+                    <td style="max-width:140px;">
+                      <button type="button" data-ov-spool="${esc(s.id)}" class="flex items-center gap-15 min-w-0" style="width:100%; text-align:left;">
+                        <span class="color-dot ${isTransparent(s) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(s.hex)};"></span>
+                        <span class="font-bold truncate">${esc(s.color)}</span>
+                        <span class="status-dot ${st.dot}" title="${esc(st.label)}"></span>
+                      </button>
+                    </td>
+                    <td style="white-space:nowrap;">
+                      <span class="badge ${matBadgeClass(s.mat)}">${esc(s.mat)}</span>
+                      ${s.reserved > 0 ? `<span class="badge badge-reserve">Р:${fmtNum(s.reserved)}</span>` : ''}
+                    </td>
+                    <td class="hide-sm text-muted truncate" style="max-width:130px;">${esc(s.brand)}</td>
+                    <td class="text-right font-bold tabular" style="white-space:nowrap;">${fmtNum(s.net)} г</td>
+                    <td class="text-right" style="white-space:nowrap;">
+                      <div class="flex items-center gap-15" style="justify-content:flex-end;">
+                        <button type="button" data-ov-action="deduct" data-id="${esc(s.id)}" class="table-act" title="Списать">−г</button>
+                        <button type="button" data-ov-action="weigh" data-id="${esc(s.id)}" class="table-act weigh" title="Взвесить">⚖</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // Compact "В пути" strip right on the first screen
+    const transitStrip = document.getElementById('overviewTransitStrip');
+    if (!state.transit.length) {
+      transitStrip.classList.add('hidden');
+      transitStrip.innerHTML = '';
+    } else {
+      transitStrip.classList.remove('hidden');
+      const pills = state.transit.map(t => {
+        const late = getOverdueDays(t.eta);
+        const lateTag = late > 0 ? ` · ⚠+${late}д` : '';
+        if (t.kind === 'hardware') {
+          return `
+            <button type="button" data-ov-receive="${esc(t.id)}" class="ov-transit-pill ${late > 0 ? 'is-late' : ''}" title="Нажмите для приёмки фурнитуры">
+              <span>🔩</span>
+              <span class="truncate">${esc(t.name)} ×${t.qty} шт.${lateTag}</span>
+            </button>
+          `;
+        }
+        return `
+          <button type="button" data-ov-receive="${esc(t.id)}" class="ov-transit-pill ${late > 0 ? 'is-late' : ''}" title="Нажмите для приёмки">
+            <span class="color-dot" style="background-color:${safeHex(t.hex, '#38bdf8')};"></span>
+            <span class="truncate">${esc(t.mat)} ${esc(t.color)} ×${t.qty} (${((t.qty * t.gramsPerRoll) / 1000).toFixed(1)}кг)${lateTag}</span>
+          </button>
+        `;
+      }).join('');
+      transitStrip.innerHTML = `
+        <div class="ov-transit-head">
+          <span>В пути (${state.transit.length})</span>
+          <button type="button" data-jump-tab="transit" style="color:var(--sky); font-size:10.5px; font-weight:700;">Все заказы →</button>
+        </div>
+        <div class="ov-transit-pills">${pills}</div>
+      `;
+    }
+  }
+
+  function renderStock() {
+    const isHw = stockMode === 'hardware';
+    const hwDefCount = getHwDeficits().length;
+    document.getElementById('stockTabFil').classList.toggle('active', !isHw);
+    document.getElementById('stockTabHw').classList.toggle('active', isHw);
+    document.getElementById('stockFilCount').textContent = `(${state.spools.length})`;
+    document.getElementById('stockHwCount').textContent = `(${state.hardware.length})`;
+    document.getElementById('stockHwLowDot').classList.toggle('hidden', hwDefCount === 0);
+    document.getElementById('addSpoolBtn').classList.toggle('hidden', isHw);
+    document.getElementById('addHwBtn').classList.toggle('hidden', !isHw);
+    document.getElementById('stockFilFilters').classList.toggle('hidden', isHw);
+    document.getElementById('stockHwFilters').classList.toggle('hidden', !isHw);
+    document.getElementById('stockSearch').placeholder = isHw
+      ? 'Поиск фурнитуры, площадки, заметки...'
+      : 'Поиск цвета, бренда, ID, заметки...';
+
+    if (isHw) {
+      renderHardwareStock();
+      return;
+    }
+
+    document.querySelectorAll('.mat-chip').forEach(c => {
+      c.classList.toggle('active', c.dataset.mat === stockFilterMat);
+    });
+    document.getElementById('filterMin300').classList.toggle('active-emerald', stockFilterMin300);
+    document.getElementById('filterLowOnly').classList.toggle('active-rose', stockFilterLow);
+    document.getElementById('filterStaleOnly').classList.toggle('active-amber', stockFilterStale);
+
+    const stats = buildInventoryStats();
+    const q = stockSearchQuery.trim().toLowerCase();
+    const filtered = state.spools.filter(s => {
+      if (stockFilterMat !== 'ALL' && s.mat !== stockFilterMat) return false;
+      if (stockFilterMin300 && spoolAvail(s) < 300) return false;
+      if (stockFilterLow && getSpoolStatus(s, stats).code !== 'low') return false;
+      if (stockFilterStale && !isStaleSpool(s)) return false;
+      if (q) {
+        const hay = `${s.id} ${s.mat} ${s.finish} ${s.color} ${s.brand} ${s.note}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const listEl = document.getElementById('stockList');
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Ничего не найдено по выбранным фильтрам</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(s => {
+      const pct = Math.max(0, Math.min(100, Math.round((s.net / (s.initial || 1000)) * 100)));
+      const st = getSpoolStatus(s, stats);
+      const barColor = st.code === 'low' ? 'var(--rose)' : (pct < 40 ? 'var(--amber)' : 'var(--emerald)');
+      const perGram = spoolCostPerGram(s).toFixed(2);
+      const dryWarn = needsDrying(s);
+      const calib = [s.flow ? `Flow ${s.flow}` : '', s.kFactor ? `K ${s.kFactor}` : ''].filter(Boolean).join(' · ');
+
+      return `
+        <div class="card">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="swatch-box ${isTransparent(s) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(s.hex)};"></div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-15">
+                  <span class="text-11 text-muted font-bold">${esc(s.id)}</span>
+                  <span class="text-sm font-bold truncate">${esc(s.color)}</span>
+                </div>
+                <div class="text-11 text-muted truncate">${esc(s.mat)} ${esc(s.finish)} · ${esc(s.brand)} · ${perGram} ₸/г</div>
+              </div>
+            </div>
+            <div class="flex gap-1 shrink-0" style="flex-wrap:wrap; justify-content:flex-end;">
+              <span class="badge badge-pill ${st.badge}">${esc(st.label)}</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-bold tabular">${fmtNum(s.net)} г <span class="text-11 text-muted" style="font-weight:400;">/ ${fmtNum(s.initial)} г (${pct}%)</span></span>
+              <span class="text-11 text-muted">Порог ${s.min} г</span>
+            </div>
+            <div class="progress-track progress-track-lg">
+              <div class="progress-fill" style="width:${pct}%; background:${barColor};"></div>
+            </div>
+          </div>
+
+          ${(s.reserved > 0 || isStaleSpool(s) || calib || dryWarn || s.note) ? `
+            <div class="flex items-center gap-15 text-11 text-muted" style="flex-wrap:wrap;">
+              ${s.reserved > 0 ? `<span class="badge ${s.reserved > s.net ? 'badge-low' : 'badge-reserve'}">Резерв ${fmtNum(s.reserved)} г · ${spoolAvail(s) < 0 ? 'нехватка ' + fmtNum(Math.abs(spoolAvail(s))) + ' г' : 'своб. ' + fmtNum(spoolAvail(s)) + ' г'}</span>` : ''}
+              ${isStaleSpool(s) ? `<span class="badge badge-stale">Без движения ${daysSince(s.lastUsed)} дн.</span>` : ''}
+              ${dryWarn ? `<span class="badge badge-dry">Сушка: ${s.lastDried ? esc(s.lastDried) : 'не отмечена'}</span>` : ''}
+              ${calib ? `<span>${esc(calib)}</span>` : ''}
+              ${s.note ? `<span class="truncate">${esc(s.note)}</span>` : ''}
+            </div>
+          ` : ''}
+
+          <div class="flex items-center gap-2">
+            <button type="button" data-action="deduct" data-id="${esc(s.id)}" class="btn btn-sm btn-soft flex-1">− Списать</button>
+            <button type="button" data-action="weigh" data-id="${esc(s.id)}" class="btn btn-sm btn-soft flex-1">⚖ Весы</button>
+            <button type="button" data-action="edit" data-id="${esc(s.id)}" class="btn btn-sm btn-outline" title="Редактировать" aria-label="Редактировать">✎</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderHardwareStock() {
+    document.getElementById('hwFilterAll').classList.toggle('active', !hwFilterLow);
+    document.getElementById('hwFilterLow').classList.toggle('active-rose', hwFilterLow);
+
+    const q = stockSearchQuery.trim().toLowerCase();
+    const filtered = state.hardware.filter(h => {
+      if (hwFilterLow && getHwStatus(h).code !== 'low') return false;
+      if (q) {
+        const hay = `${h.id} ${h.name} ${h.platform} ${h.note}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const listEl = document.getElementById('stockList');
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">${hwFilterLow ? 'Дефицита фурнитуры нет' : 'Фурнитура не найдена'}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(h => {
+      const st = getHwStatus(h);
+      const pct = h.min > 0 ? Math.max(0, Math.min(100, Math.round((h.qty / (h.min * 2)) * 100))) : 100;
+      const barColor = st.code === 'low' ? 'var(--rose)' : (h.qty <= h.min * 1.3 ? 'var(--amber)' : 'var(--emerald)');
+      return `
+        <div class="card ${st.code === 'low' ? 'card-deficit' : ''}">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="hw-icon-box" aria-hidden="true">🔩</div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-15">
+                  <span class="text-11 text-muted font-bold">${esc(h.id)}</span>
+                  <span class="text-sm font-bold truncate">${esc(h.name)}</span>
+                </div>
+                <div class="text-11 text-muted truncate">${fmtNum(h.price)} ₸/шт · ${esc(h.platform || 'Pinduoduo')}</div>
+              </div>
+            </div>
+            <span class="badge badge-pill ${st.badge} shrink-0">${esc(st.label)}</span>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-bold tabular">${fmtNum(h.qty)} шт. <span class="text-11 text-muted" style="font-weight:400;">(${fmtNum(h.qty * h.price)} ₸)</span></span>
+              <span class="text-11 text-muted">Порог ${h.min} шт.</span>
+            </div>
+            <div class="progress-track progress-track-lg">
+              <div class="progress-fill" style="width:${pct}%; background:${barColor};"></div>
+            </div>
+          </div>
+
+          ${h.note ? `<div class="text-11 text-muted truncate">${esc(h.note)}</div>` : ''}
+
+          <div class="flex items-center gap-15">
+            <button type="button" data-action="hw-dec1" data-id="${esc(h.id)}" class="btn btn-sm btn-soft" style="min-width:44px;">−1</button>
+            <button type="button" data-action="hw-dec5" data-id="${esc(h.id)}" class="btn btn-sm btn-soft" style="min-width:44px;">−5</button>
+            <button type="button" data-action="hw-restock" data-id="${esc(h.id)}" class="btn btn-sm btn-emerald flex-1">+ Пополнить</button>
+            <button type="button" data-action="hw-edit" data-id="${esc(h.id)}" class="btn btn-sm btn-outline" title="Редактировать" aria-label="Редактировать">✎</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderBuyCard(b) {
+    const isHw = b.kind === 'hardware';
+    const prioBadge = b.priority === 'high'
+      ? '<span class="badge badge-pill badge-low">Срочно</span>'
+      : '<span class="badge badge-pill badge-pla">По плану</span>';
+    const iconHtml = isHw
+      ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
+      : `<div class="swatch-box" style="background-color:${safeHex(b.hex)};"></div>`;
+    const titleHtml = isHw ? esc(b.name || b.color) : esc(b.color);
+    const subHtml = isHw
+      ? `Фурнитура${b.brand ? ' · ' + esc(b.brand) : ''}`
+      : `${esc(b.mat)} ${esc(b.finish)} · ${esc(b.brand)}`;
+    return `
+      <div class="card">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            ${iconHtml}
+            <div class="min-w-0">
+              <div class="text-sm font-bold truncate">${titleHtml}</div>
+              <div class="text-11 text-muted truncate">${subHtml}</div>
+            </div>
+          </div>
+          <div class="flex gap-1 shrink-0">
+            ${isHw ? '<span class="badge badge-pill badge-hw">Фурнитура</span>' : ''}
+            ${prioBadge}
+          </div>
+        </div>
+        <div class="flex items-center justify-between text-xs tabular gap-2">
+          <span>${b.qty} шт. × ${fmtNum(b.price)} ₸ = <strong>${fmtNum(b.qty * b.price)} ₸</strong></span>
+          <span class="badge badge-other">${esc(b.platform || 'Pinduoduo')}</span>
+        </div>
+        ${b.note ? `<div class="text-11 text-muted">${esc(b.note)}</div>` : ''}
+        <div class="flex items-center gap-2">
+          <button type="button" data-action="del-buy" data-id="${esc(b.id)}" class="btn btn-sm btn-outline" style="color:var(--rose);" title="Удалить">✕</button>
+          ${b.cnQuery ? `<button type="button" data-action="copy-cn" data-query="${esc(b.cnQuery)}" class="btn btn-sm btn-soft truncate" style="max-width:44%;">CN: ${esc(b.cnQuery)}</button>` : ''}
+          <button type="button" data-action="order-buy" data-id="${esc(b.id)}" class="btn btn-sm btn-brand flex-1">Заказал → В пути</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderBuy() {
+    const deficits = getDeficitGroups();
+    const hwDeficits = getHwDeficits();
+    const autoBlock = document.getElementById('autoDeficitBlock');
+    const autoList = document.getElementById('autoDeficitList');
+    autoBlock.classList.toggle('hidden', deficits.length === 0 && hwDeficits.length === 0);
+
+    const filDefHtml = deficits.map(g => {
+      const s = g.rep;
+      let statusLine = '';
+      if (g.totalAvail < 0) {
+        statusLine = `Нехватка ${fmtNum(Math.abs(g.totalAvail))} г под резерв (ост. ${fmtNum(g.totalNet)} г, рез. ${fmtNum(g.totalRes)} г)`;
+      } else if (g.totalRes > 0) {
+        statusLine = `Свободно ${fmtNum(g.totalAvail)} г из ${fmtNum(g.totalNet)} г · порог ${fmtNum(g.minNeed)} г`;
+      } else {
+        statusLine = `Остаток ${fmtNum(g.totalNet)} г · порог ${fmtNum(g.minNeed)} г`;
+      }
+      return `
+        <div class="card card-deficit" style="flex-direction:row; align-items:center;">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="swatch-box ${isTransparent(s) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(s.hex)};"></div>
+            <div class="min-w-0">
+              <div class="text-sm font-bold truncate">${esc(s.color)} (${esc(s.mat)} ${esc(s.finish)})</div>
+              <div class="text-xs" style="color:var(--rose);">${statusLine}</div>
+            </div>
+          </div>
+          <button type="button" data-action="order-from-stock" data-id="${esc(s.id)}" class="btn btn-sm btn-rose shrink-0">Заказал</button>
+        </div>
+      `;
+    }).join('');
+
+    const hwDefHtml = hwDeficits.map(h => `
+      <div class="card card-deficit" style="flex-direction:row; align-items:center;">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="hw-icon-box" aria-hidden="true">🔩</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-15">
+              <span class="badge badge-hw">Фурнитура</span>
+              <span class="text-sm font-bold truncate">${esc(h.name)}</span>
+            </div>
+            <div class="text-xs" style="color:var(--rose);">Остаток ${fmtNum(h.qty)} шт. · порог ${fmtNum(h.min)} шт.</div>
+          </div>
+        </div>
+        <button type="button" data-action="order-from-hw" data-id="${esc(h.id)}" class="btn btn-sm btn-rose shrink-0">Заказал</button>
+      </div>
+    `).join('');
+
+    autoList.innerHTML = filDefHtml + hwDefHtml;
+
+    // Platform filter chips
+    const platforms = Array.from(new Set(state.toBuy.map(b => b.platform || 'Pinduoduo')));
+    if (buyFilterPlatform !== 'ALL' && !platforms.includes(buyFilterPlatform)) {
+      buyFilterPlatform = 'ALL';
+    }
+    const chipsEl = document.getElementById('buyPlatformChips');
+    chipsEl.innerHTML = [
+      `<button type="button" data-buy-plat="ALL" class="chip ${buyFilterPlatform === 'ALL' ? 'active' : ''}">Все (${state.toBuy.length})</button>`,
+      ...platforms.map(p => {
+        const cnt = state.toBuy.filter(b => (b.platform || 'Pinduoduo') === p).length;
+        return `<button type="button" data-buy-plat="${esc(p)}" class="chip ${buyFilterPlatform === p ? 'active' : ''}">${esc(p)} (${cnt})</button>`;
+      })
+    ].join('');
+
+    const visibleBuy = buyFilterPlatform === 'ALL'
+      ? state.toBuy
+      : state.toBuy.filter(b => (b.platform || 'Pinduoduo') === buyFilterPlatform);
+
+    const budget = visibleBuy.reduce((sum, b) => sum + (Number(b.price) || 0) * (Number(b.qty) || 1), 0);
+    document.getElementById('buyTotalBudget').textContent = `Итого: ${fmtNum(budget)} ₸`;
+
+    const manEl = document.getElementById('manualBuyList');
+    if (!visibleBuy.length) {
+      manEl.innerHTML = `<div class="empty-state">Плановая корзина пуста</div>`;
+      return;
+    }
+
+    if (buyFilterPlatform === 'ALL' && platforms.length > 1) {
+      manEl.innerHTML = platforms.map(p => {
+        const items = visibleBuy.filter(b => (b.platform || 'Pinduoduo') === p);
+        const subTotal = items.reduce((s, b) => s + (Number(b.price) || 0) * (Number(b.qty) || 1), 0);
+        return `
+          <div class="platform-group">
+            <div class="platform-head">
+              <span>${esc(p)} (${items.length} поз.)</span>
+              <span class="tabular">${fmtNum(subTotal)} ₸</span>
+            </div>
+            <div class="cards-grid">${items.map(renderBuyCard).join('')}</div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      manEl.innerHTML = `<div class="cards-grid">${visibleBuy.map(renderBuyCard).join('')}</div>`;
+    }
+  }
+
+  function renderTransit() {
+    const el = document.getElementById('transitList');
+    if (!state.transit.length) {
+      el.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Активных доставок нет</div>`;
+      return;
+    }
+
+    el.innerHTML = state.transit.map(t => {
+      const isHw = t.kind === 'hardware';
+      const lateDays = getOverdueDays(t.eta);
+      const leftIcon = isHw
+        ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
+        : `<div class="swatch-box" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`;
+      const titleTxt = isHw ? `${esc(t.name)} × ${t.qty} шт.` : `${esc(t.color)} × ${t.qty} шт.`;
+      const subTxt = isHw
+        ? `Фурнитура · ${esc(t.brand || t.platform || 'Заказ')}`
+        : `${esc(t.mat)} ${esc(t.finish)} · ${esc(t.brand)}`;
+      const metricTxt = isHw
+        ? `Сумма: <strong>${fmtNum(t.qty * t.price)} ₸</strong> (${fmtNum(t.price)} ₸/шт)`
+        : `Вес: <strong>${fmtNum(t.qty * t.gramsPerRoll)} г</strong> · ${fmtNum(t.qty * t.price)} ₸`;
+
+      return `
+        <div class="card ${lateDays > 0 ? 'card-overdue' : ''}">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              ${leftIcon}
+              <div class="min-w-0">
+                <div class="text-sm font-bold truncate">${titleTxt}</div>
+                <div class="text-11 text-muted truncate">${subTxt}</div>
+              </div>
+            </div>
+            <div class="flex gap-1 shrink-0" style="flex-wrap:wrap; justify-content:flex-end;">
+              ${isHw ? `<span class="badge badge-pill badge-hw">Фурнитура</span>` : ''}
+              ${lateDays > 0 ? `<span class="badge badge-pill badge-overdue">Задержка +${lateDays} дн.</span>` : ''}
+              <span class="badge badge-pill badge-transit">${esc(t.platform || 'PDD')}</span>
+            </div>
+          </div>
+          <div class="flex items-center justify-between text-xs gap-2">
+            <span class="tabular">${metricTxt}</span>
+            <span class="text-11 shrink-0" style="color:${lateDays > 0 ? 'var(--rose)' : 'var(--text-muted)'}; font-weight:${lateDays > 0 ? '700' : '400'};">${t.eta ? 'до ' + esc(t.eta) : esc(t.date)}</span>
+          </div>
+          ${t.note ? `<div class="text-11 text-muted">${esc(t.note)}</div>` : ''}
+          <div class="flex items-center gap-15">
+            <button type="button" data-action="del-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-outline" style="color:var(--rose);" title="Удалить">✕</button>
+            <button type="button" data-action="edit-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-outline" title="Редактировать заказ" aria-label="Редактировать заказ">✎</button>
+            ${t.track ? `<button type="button" data-action="copy-track" data-track="${esc(t.track)}" class="btn btn-sm btn-soft track-btn truncate" title="Скопировать трек-номер">📦 ${esc(t.track)}</button>` : ''}
+            <button type="button" data-action="receive-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-emerald flex-1">✓ Принять</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderCalc() {
+    const c = state.calc;
+    const validIds = new Set(state.spools.map(s => s.id));
+    c.filaments.forEach(row => {
+      if (row.spoolId && !validIds.has(row.spoolId)) {
+        row.spoolId = state.spools[0]?.id || '';
+      }
+    });
+
+    const presetSel = document.getElementById('calcPresetSelect');
+    presetSel.innerHTML = `<option value="">— Пресеты (${state.presets.length}) —</option>` +
+      state.presets.map(p => `<option value="${esc(p.id)}" ${p.id === activePresetId ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    document.getElementById('calcDelPresetBtn').classList.toggle('hidden', !activePresetId);
+
+    document.getElementById('calcProjectName').value = c.projectName || '';
+    document.getElementById('calcHours').value = c.hours;
+    document.getElementById('calcHourRate').value = c.hourRate;
+    document.getElementById('calcScrap').value = c.scrapPct;
+    document.getElementById('calcQty').value = c.qty;
+    document.getElementById('calcMarkup').value = c.markup;
+
+    const filContainer = document.getElementById('calcFilRows');
+    if (!state.spools.length) {
+      filContainer.innerHTML = `<div class="text-xs text-muted">На складе нет катушек для расчёта</div>`;
+    } else {
+      filContainer.innerHTML = c.filaments.map((row, idx) => {
+        const options = state.spools.map(s =>
+          `<option value="${esc(s.id)}" ${s.id === row.spoolId ? 'selected' : ''}>${esc(s.id)} · ${esc(s.mat)} ${esc(s.color)} (${fmtNum(s.net)}г)</option>`
+        ).join('');
+        return `
+          <div class="flex items-center gap-15">
+            <select data-calc-fil-select="${idx}" class="select flex-1 min-w-0" style="min-height:38px; font-size:12px;">${options}</select>
+            <input data-calc-fil-grams="${idx}" type="number" inputmode="numeric" min="0" value="${row.grams}" class="input text-right font-bold" style="width:74px; min-height:38px; font-size:12.5px;" />
+            <span class="text-xs text-muted">г</span>
+            ${c.filaments.length > 1 ? `<button data-calc-fil-del="${idx}" type="button" class="btn btn-sm btn-outline" style="color:var(--rose); padding:0 8px;">✕</button>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    const hwPresetsEl = document.getElementById('calcHwPresets');
+    if (hwPresetsEl) {
+      hwPresetsEl.innerHTML = state.hardware.map(h =>
+        `<button type="button" data-hw-stock-add="${esc(h.id)}" class="chip">+ ${esc(h.name)} (${fmtNum(h.price)} ₸ · ${h.qty}шт)</button>`
+      ).join('');
+    }
+
+    const hwContainer = document.getElementById('calcHwRows');
+    if (!c.hardware.length) {
+      hwContainer.innerHTML = `<div class="text-xs text-muted">Фурнитура не добавлена — выберите позицию со склада выше или нажмите «+ Позиция»</div>`;
+    } else {
+      hwContainer.innerHTML = c.hardware.map((hw, idx) => {
+        const linked = hw.hwId ? state.hardware.find(x => x.id === hw.hwId) : null;
+        const hwOpts = `<option value="">— Своя позиция —</option>` + state.hardware.map(h =>
+          `<option value="${esc(h.id)}" ${h.id === hw.hwId ? 'selected' : ''}>🔩 ${esc(h.name)} (${h.qty}шт)</option>`
+        ).join('');
+        return `
+          <div style="display:flex; flex-direction:column; gap:5px; padding:6px; border-radius:10px; background:var(--surface-2);">
+            <div class="flex items-center gap-15">
+              <select data-calc-hw-select="${idx}" class="select flex-1 min-w-0" style="min-height:36px; font-size:12px;">${hwOpts}</select>
+              <button data-calc-hw-del="${idx}" type="button" class="btn btn-sm btn-outline" style="color:var(--rose); padding:0 8px;">✕</button>
+            </div>
+            <div class="flex items-center gap-15">
+              <input data-calc-hw-name="${idx}" type="text" value="${esc(hw.name)}" placeholder="Название" class="input flex-1 min-w-0" style="min-height:36px; font-size:12px;" ${linked ? 'readonly' : ''} />
+              <input data-calc-hw-qty="${idx}" type="number" inputmode="numeric" min="1" value="${hw.qty}" class="input" style="width:52px; min-height:36px; font-size:12px; text-align:center;" />
+              <span class="text-11 text-muted">шт</span>
+              <input data-calc-hw-price="${idx}" type="number" inputmode="numeric" min="0" value="${hw.price}" placeholder="₸" class="input text-right font-bold" style="width:82px; min-height:36px; font-size:12px;" />
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    recalcTotals();
+  }
+
+  function recalcTotals() {
+    const c = state.calc;
+    let plasticCost = 0;
+    let totalGramsUnit = 0;
+    c.filaments.forEach(row => {
+      const sp = state.spools.find(s => s.id === row.spoolId);
+      const g = Math.max(0, Number(row.grams) || 0);
+      totalGramsUnit += g;
+      if (sp) plasticCost += g * spoolCostPerGram(sp);
+    });
+    const hwCost = c.hardware.reduce((sum, h) => sum + (Math.max(0, Number(h.qty) || 0) * Math.max(0, Number(h.price) || 0)), 0);
+    const machineCost = (Math.max(0, Number(c.hours) || 0)) * (Math.max(0, Number(c.hourRate) || 0));
+    const scrapPct = Number.isFinite(Number(c.scrapPct)) ? Math.max(0, Number(c.scrapPct)) : 0;
+    const scrapFactor = 1 + (scrapPct / 100);
+    const unitCost = (plasticCost + machineCost) * scrapFactor + hwCost;
+    const qty = Math.max(1, Number(c.qty) || 1);
+    const markup = Math.max(0, Number(c.markup) || 0);
+    const sellUnit = unitCost * (1 + markup / 100);
+    const batchCost = unitCost * qty;
+    const batchProfit = (sellUnit - unitCost) * qty;
+
+    document.getElementById('resPlastic').textContent = `${fmtNum(plasticCost)} ₸`;
+    document.getElementById('resHw').textContent = `${fmtNum(hwCost)} ₸`;
+    document.getElementById('resUnitCost').textContent = `${fmtNum(unitCost)} ₸`;
+    document.getElementById('resSellPrice').textContent = `${fmtNum(sellUnit)} ₸`;
+    document.getElementById('resBatchSummary').textContent =
+      `Партия ${qty} шт.: ${fmtNum(totalGramsUnit * qty)} г · себест. ${fmtNum(batchCost)} ₸ · брак ${scrapPct}% · прибыль +${fmtNum(batchProfit)} ₸`;
+  }
+
+  // --- Modals ---
+  function openModal({ title, bodyHtml, footHtml = '' }) {
+    const content = document.getElementById('modalContent');
+    content.innerHTML = `
+      <div class="modal-handle"></div>
+      <div class="modal-head">
+        <h3 class="modal-title truncate">${title}</h3>
+        <button type="button" data-close-modal class="modal-close" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="modal-body">${bodyHtml}</div>
+      ${footHtml ? `<div class="modal-foot">${footHtml}</div>` : ''}
+    `;
+    document.getElementById('modalOverlay').classList.remove('hidden');
+  }
+
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.add('hidden');
+  }
+
+  function openConfirmModal(title, message, confirmLabel, onConfirm) {
+    openModal({
+      title: esc(title),
+      bodyHtml: `<p class="text-sm" style="margin:0;">${esc(message)}</p>`,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline flex-1">Отмена</button>
+        <button type="button" id="confirmOkBtn" class="btn btn-rose flex-1">${esc(confirmLabel)}</button>
+      `
+    });
+    document.getElementById('confirmOkBtn').addEventListener('click', () => {
+      closeModal();
+      onConfirm();
+    });
+  }
+
+  function openQuickSpoolModal(id) {
+    const s = state.spools.find(x => x.id === id);
+    if (!s) return;
+    const pct = Math.max(0, Math.min(100, Math.round((s.net / (s.initial || 1000)) * 100)));
+    const st = getSpoolStatus(s);
+    const perGram = spoolCostPerGram(s).toFixed(2);
+
+    openModal({
+      title: `${esc(s.id)} · ${esc(s.color)}`,
+      bodyHtml: `
+        <div class="flex items-center justify-between gap-2" style="padding:10px; border-radius:12px; background:var(--surface-2);">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="swatch-box ${isTransparent(s) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(s.hex)};"></div>
+            <div class="min-w-0">
+              <div class="text-xs text-muted truncate">${esc(s.mat)} ${esc(s.finish)} · ${esc(s.brand)} · ${perGram} ₸/г</div>
+              <div class="font-bold tabular" style="font-size:17px;">${fmtNum(s.net)} г <span class="text-xs text-muted" style="font-weight:400;">/ ${fmtNum(s.initial)} г (${pct}%)</span></div>
+            </div>
+          </div>
+          <span class="badge badge-pill ${st.badge} shrink-0">${esc(st.label)}</span>
+        </div>
+
+        ${s.reserved > 0 ? `
+          <div class="flex items-center justify-between gap-2" style="padding:8px 10px; border-radius:10px; background:var(--violet-soft); color:var(--violet-text); font-size:12px;">
+            <span>В резерве: <strong>${fmtNum(s.reserved)} г</strong> (${spoolAvail(s) < 0 ? 'нехватка ' + fmtNum(Math.abs(spoolAvail(s))) + ' г' : 'свободно ' + fmtNum(spoolAvail(s)) + ' г'})</span>
+            <button type="button" id="qClearReserveBtn" class="btn btn-sm btn-outline" style="min-height:28px; font-size:11px;">Снять резерв</button>
+          </div>
+        ` : ''}
+
+        ${(s.flow || s.kFactor || s.lastDried || s.note) ? `
+          <div class="text-xs text-muted" style="display:flex; flex-direction:column; gap:3px;">
+            ${(s.flow || s.kFactor) ? `<div>Калибровка: <strong>Flow ${esc(s.flow || '—')}</strong> · <strong>K ${esc(s.kFactor || '—')}</strong></div>` : ''}
+            ${s.lastDried ? `<div>Последняя сушка: <strong>${esc(s.lastDried)}</strong></div>` : ''}
+            ${s.note ? `<div>Заметка: ${esc(s.note)}</div>` : ''}
+          </div>
+        ` : ''}
+
+        <div>
+          <div class="field-label">Быстрое списание в 1 тап (с отменой Undo):</div>
+          <div class="quick-4">
+            ${[25, 50, 100, 150].map(v => `<button type="button" data-instant-deduct="${v}" class="btn btn-soft">−${v} г</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2" style="flex-wrap:wrap;">
+          <button type="button" id="qDryNowBtn" class="btn btn-sm btn-outline">♨ Сушка сегодня</button>
+        </div>
+      `,
+      footHtml: `
+        <button id="qDeductBtn" type="button" class="btn btn-brand flex-1">− Списать</button>
+        <button id="qWeighBtn" type="button" class="btn btn-emerald flex-1">⚖ Весы</button>
+        <button id="qEditBtn" type="button" class="btn btn-outline">✎</button>
+      `
+    });
+
+    const clearRes = document.getElementById('qClearReserveBtn');
+    if (clearRes) {
+      clearRes.addEventListener('click', () => {
+        pushUndoSnapshot();
+        s.reserved = 0;
+        logAction('reserve', `${s.id} ${s.color}: резерв снят`);
+        saveState();
+        closeModal();
+        renderActiveView();
+        showToast('Резерв снят', true);
+      });
+    }
+
+    document.querySelectorAll('[data-instant-deduct]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const g = Number(btn.dataset.instantDeduct) || 0;
+        const actual = Math.min(s.net, g);
+        const cost = actual * spoolCostPerGram(s);
+        pushUndoSnapshot();
+        s.net = Math.max(0, s.net - g);
+        s.lastUsed = todayIso();
+        let resNote = '';
+        if (s.reserved > 0) {
+          const dec = Math.min(s.reserved, actual);
+          s.reserved = Math.max(0, s.reserved - actual);
+          if (dec > 0) resNote = ` (из резерва −${dec} г)`;
+        }
+        logAction('deduct', `${s.id} ${s.color}: −${actual} г${resNote} (ост. ${s.net} г)`, { grams: actual, cost, mat: s.mat });
+        saveState();
+        closeModal();
+        renderActiveView();
+        showToast(`Списано ${actual} г${resNote} · Ост. ${fmtNum(s.net)} г`, true);
+      });
+    });
+
+    document.getElementById('qDryNowBtn').addEventListener('click', () => {
+      s.lastDried = todayIso();
+      logAction('dry', `${s.id} ${s.color}: отмечена сушка`);
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(`Сушка отмечена (${s.lastDried})`);
+    });
+
+    document.getElementById('qDeductBtn').addEventListener('click', () => openDeductModal(s.id));
+    document.getElementById('qWeighBtn').addEventListener('click', () => openWeighModal(s.id));
+    document.getElementById('qEditBtn').addEventListener('click', () => openSpoolFormModal(s.id));
+  }
+
+  function openDeductModal(id) {
+    const s = state.spools.find(x => x.id === id);
+    if (!s) return;
+    openModal({
+      title: `Списать · ${esc(s.id)} ${esc(s.color)}`,
+      bodyHtml: `
+        <form id="deductForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="text-xs text-muted">Сейчас на катушке: <strong>${fmtNum(s.net)} г</strong>${s.reserved > 0 ? ` (в резерве ${fmtNum(s.reserved)} г)` : ''}</div>
+          <div>
+            <label class="field-label" for="deductGrams">Расход из Bambu Studio (модель + сбросы AMS, г)</label>
+            <input id="deductGrams" type="number" inputmode="numeric" min="1" required autofocus placeholder="Например, 125" class="input font-bold" style="font-size:16px;" />
+          </div>
+          <div class="quick-4">
+            ${[25, 50, 100, 200].map(v => `<button type="button" data-quick-add="${v}" class="btn btn-sm btn-soft">+${v} г</button>`).join('')}
+          </div>
+          ${s.reserved > 0 ? `
+            <label class="check-row">
+              <input id="deductFromReserve" type="checkbox" checked />
+              <span>Списать в счёт резерва (сейчас ${fmtNum(s.reserved)} г)</span>
+            </label>
+          ` : ''}
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="deductForm" class="btn btn-brand flex-1">Списать со склада</button>
+      `
+    });
+
+    document.querySelectorAll('[data-quick-add]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const inp = document.getElementById('deductGrams');
+        inp.value = (Number(inp.value) || 0) + Number(btn.dataset.quickAdd);
+      });
+    });
+
+    document.getElementById('deductForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const g = Math.max(0, Number(document.getElementById('deductGrams').value) || 0);
+      if (!g) return;
+      const actual = Math.min(s.net, g);
+      const cost = actual * spoolCostPerGram(s);
+      const useResEl = document.getElementById('deductFromReserve');
+      const useRes = useResEl ? useResEl.checked : false;
+      pushUndoSnapshot();
+      s.net = Math.max(0, s.net - g);
+      s.lastUsed = todayIso();
+      let resNote = '';
+      if (useRes && s.reserved > 0) {
+        const dec = Math.min(s.reserved, actual);
+        s.reserved = Math.max(0, s.reserved - actual);
+        if (dec > 0) resNote = ` (резерв −${dec} г)`;
+      }
+      logAction('deduct', `${s.id} ${s.color}: −${actual} г${resNote} (ост. ${s.net} г)`, { grams: actual, cost, mat: s.mat });
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(`Списано ${fmtNum(actual)} г${resNote} · Остаток ${fmtNum(s.net)} г`, true);
+    });
+  }
+
+  function openWeighModal(id) {
+    const s = state.spools.find(x => x.id === id);
+    if (!s) return;
+    const tareOptions = TARE_PRESETS.map(p => `<option value="${p.grams}" ${p.grams === s.tare ? 'selected' : ''}>${esc(p.label)}</option>`).join('');
+    openModal({
+      title: `⚖ Весы · ${esc(s.id)} ${esc(s.color)}`,
+      bodyHtml: `
+        <form id="weighForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <label class="field-label" for="weighGross">Вес на кухонных весах (брутто, г)</label>
+            <input id="weighGross" type="number" inputmode="numeric" min="0" required autofocus value="${s.net + s.tare}" class="input font-bold" style="font-size:16px;" />
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="weighTarePreset">Пресет катушки</label>
+              <select id="weighTarePreset" class="select">${tareOptions}</select>
+            </div>
+            <div>
+              <label class="field-label" for="weighTareCustom">Тара вручную (г)</label>
+              <input id="weighTareCustom" type="number" inputmode="numeric" min="0" value="${s.tare}" class="input font-bold" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between text-xs" style="padding:10px 12px; border-radius:11px; background:var(--emerald-soft); color:var(--emerald-text);">
+            <span>Чистый остаток нетто:</span>
+            <strong id="weighPreview" class="tabular" style="font-size:15px;">${fmtNum(s.net)} г</strong>
+          </div>
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="weighForm" class="btn btn-emerald flex-1">Обновить остаток</button>
+      `
+    });
+
+    const grossEl = document.getElementById('weighGross');
+    const presetEl = document.getElementById('weighTarePreset');
+    const customEl = document.getElementById('weighTareCustom');
+    const prevEl = document.getElementById('weighPreview');
+
+    function updatePrev() {
+      const net = Math.max(0, (Number(grossEl.value) || 0) - (Number(customEl.value) || 0));
+      prevEl.textContent = `${fmtNum(net)} г`;
+    }
+    presetEl.addEventListener('change', () => { customEl.value = presetEl.value; updatePrev(); });
+    grossEl.addEventListener('input', updatePrev);
+    customEl.addEventListener('input', updatePrev);
+
+    document.getElementById('weighForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const tare = Math.max(0, Number(customEl.value) || 0);
+      const net = Math.max(0, (Number(grossEl.value) || 0) - tare);
+      pushUndoSnapshot();
+      s.tare = tare;
+      s.net = net;
+      s.lastUsed = todayIso();
+      if (net > s.initial) s.initial = net;
+      logAction('weigh', `${s.id} ${s.color}: калибровка → ${net} г нетто`);
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(`Остаток обновлён: ${fmtNum(net)} г нетто`, true);
+    });
+  }
+
+  function openSpoolFormModal(editId = null, cloneFrom = null) {
+    const s = editId ? state.spools.find(x => x.id === editId) : null;
+    const src = s || cloneFrom;
+    const defId = s ? s.id : nextSpoolId();
+
+    openModal({
+      title: s ? `Редактировать ${esc(s.id)}` : (cloneFrom ? 'Дубликат катушки' : 'Новая катушка на склад'),
+      bodyHtml: `
+        <form id="spoolForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="sfId">Код ID</label>
+              <input id="sfId" type="text" value="${esc(defId)}" required class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="sfMat">Материал</label>
+              <select id="sfMat" class="select">
+                ${['PLA', 'PETG', 'TPU', 'ABS', 'ASA', 'PA'].map(m => `<option ${src?.mat === m ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="sfFinish">Фактура</label>
+              <input id="sfFinish" type="text" value="${esc(src?.finish || 'Matte')}" class="input" />
+            </div>
+          </div>
+          <div class="color-hex-row">
+            <div>
+              <label class="field-label" for="sfColor">Цвет</label>
+              <input id="sfColor" type="text" required value="${esc(src?.color || '')}" placeholder="Например, Пастельный беж" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="sfHex">HEX</label>
+              <input id="sfHex" type="color" value="${safeHex(src?.hex, '#d94e1f')}" class="input" style="padding:3px; cursor:pointer;" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="sfBrand">Бренд</label>
+              <input id="sfBrand" type="text" value="${esc(src?.brand || 'KEXCELLED')}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="sfPrice">Цена катушки (₸)</label>
+              <input id="sfPrice" type="number" inputmode="numeric" min="0" value="${src?.price ?? 2500}" class="input" />
+            </div>
+          </div>
+          <div class="form-grid-4">
+            <div>
+              <label class="field-label" for="sfNet">Нетто (г)</label>
+              <input id="sfNet" type="number" inputmode="numeric" min="0" value="${cloneFrom ? (cloneFrom.initial || 1000) : (src?.net ?? 1000)}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="sfRes">Резерв (г)</label>
+              <input id="sfRes" type="number" inputmode="numeric" min="0" value="${cloneFrom ? 0 : (src?.reserved ?? 0)}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="sfTare">Тара (г)</label>
+              <input id="sfTare" type="number" inputmode="numeric" min="0" value="${src?.tare ?? 200}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="sfMin">Порог (г)</label>
+              <input id="sfMin" type="number" inputmode="numeric" min="0" value="${src?.min ?? 300}" class="input" />
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="sfDried">Сушка (дата)</label>
+              <input id="sfDried" type="date" value="${esc(src?.lastDried || '')}" class="input" style="font-size:12px;" />
+            </div>
+            <div>
+              <label class="field-label" for="sfFlow">Flow Ratio</label>
+              <input id="sfFlow" type="text" inputmode="decimal" value="${esc(src?.flow || '')}" placeholder="0.98" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="sfK">K-factor</label>
+              <input id="sfK" type="text" inputmode="decimal" value="${esc(src?.kFactor || '')}" placeholder="0.020" class="input" />
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="sfNote">Примечание</label>
+            <input id="sfNote" type="text" value="${esc(src?.note || '')}" placeholder="Назначение / сопло" class="input" />
+          </div>
+        </form>
+      `,
+      footHtml: `
+        ${s ? `<button id="sfDeleteBtn" type="button" class="btn btn-rose-soft">Удалить</button><button id="sfCloneBtn" type="button" class="btn btn-outline">Дубль</button>` : '<button type="button" data-close-modal class="btn btn-outline">Отмена</button>'}
+        <button type="submit" form="spoolForm" class="btn btn-brand flex-1">${s ? 'Сохранить' : 'Добавить'}</button>
+      `
+    });
+
+    if (s) {
+      document.getElementById('sfCloneBtn').addEventListener('click', () => openSpoolFormModal(null, s));
+      document.getElementById('sfDeleteBtn').addEventListener('click', () => {
+        openConfirmModal('Удалить катушку?', `Катушка ${s.id} (${s.color}) будет удалена со склада.`, 'Удалить', () => {
+          pushUndoSnapshot();
+          state.spools = state.spools.filter(x => x.id !== s.id);
+          logAction('delete', `Удалена катушка ${s.id} (${s.color})`);
+          saveState();
+          renderActiveView();
+          showToast('Катушка удалена', true);
+        });
+      });
+    }
+
+    document.getElementById('spoolForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const newId = document.getElementById('sfId').value.trim() || defId;
+      const duplicate = state.spools.some(x => x.id === newId && (!s || x.id !== s.id));
+      if (duplicate) {
+        showToast(`ID "${newId}" уже занят — укажите уникальный код`);
+        return;
+      }
+      const net = Math.max(0, Number(document.getElementById('sfNet').value) || 0);
+      const initial = s ? Math.max(s.initial || 1000, net) : Math.max(1000, net);
+      const obj = {
+        id: newId,
+        mat: document.getElementById('sfMat').value,
+        finish: document.getElementById('sfFinish').value.trim() || 'Базовый',
+        color: document.getElementById('sfColor').value.trim(),
+        hex: safeHex(document.getElementById('sfHex').value),
+        brand: document.getElementById('sfBrand').value.trim() || 'Склад',
+        initial,
+        net,
+        reserved: Math.max(0, Number(document.getElementById('sfRes').value) || 0),
+        tare: Math.max(0, Number(document.getElementById('sfTare').value) || 0),
+        min: Math.max(0, Number(document.getElementById('sfMin').value) || 0),
+        price: Math.max(0, Number(document.getElementById('sfPrice').value) || 0),
+        lastDried: document.getElementById('sfDried').value,
+        lastUsed: s ? (s.lastUsed || todayIso()) : todayIso(),
+        flow: document.getElementById('sfFlow').value.trim(),
+        kFactor: document.getElementById('sfK').value.trim(),
+        note: document.getElementById('sfNote').value.trim()
+      };
+      if (s) {
+        if (s.id !== newId) {
+          state.calc.filaments.forEach(f => { if (f.spoolId === s.id) f.spoolId = newId; });
+          state.presets.forEach(p => {
+            (p.filaments || []).forEach(f => { if (f.spoolId === s.id) f.spoolId = newId; });
+          });
+        }
+        Object.assign(s, obj);
+        logAction('edit', `Изменена ${obj.id} (${obj.color})`);
+      } else {
+        state.spools.unshift(obj);
+        logAction('add', `Добавлена ${obj.id} (${obj.mat} ${obj.color}, ${obj.net} г)`);
+      }
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(s ? 'Изменения сохранены' : `Катушка ${obj.id} добавлена`);
+    });
+  }
+
+  function openAddBuyModal() {
+    let kind = 'filament';
+    const hwOptions = `<option value="">— Новая позиция —</option>` + state.hardware.map(h =>
+      `<option value="${esc(h.id)}">🔩 ${esc(h.name)} (ост. ${h.qty} шт.)</option>`
+    ).join('');
+
+    openModal({
+      title: 'Добавить в план закупки',
+      bodyHtml: `
+        <form id="buyForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="seg-group" style="width:100%;">
+            <button type="button" id="bfKindFil" class="seg-btn flex-1 active" style="justify-content:center;">Филамент</button>
+            <button type="button" id="bfKindHw" class="seg-btn flex-1" style="justify-content:center;">🔩 Фурнитура</button>
+          </div>
+
+          <div id="bfFilFields" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="form-grid-3">
+              <select id="bfMat" class="select"><option>PETG</option><option>PLA</option><option>TPU</option><option>ABS</option><option>ASA</option><option>PA</option></select>
+              <input id="bfFinish" type="text" value="Matte" placeholder="Фактура" class="input" />
+              <input id="bfHex" type="color" value="#1f2937" class="input" style="padding:3px;" />
+            </div>
+            <div class="form-grid-2">
+              <input id="bfColor" type="text" placeholder="Цвет" class="input" />
+              <input id="bfBrand" type="text" placeholder="Бренд (KEXCELLED)" class="input" />
+            </div>
+          </div>
+
+          <div id="bfHwFields" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+            <div>
+              <label class="field-label" for="bfHwSelect">Выбрать со склада фурнитуры</label>
+              <select id="bfHwSelect" class="select">${hwOptions}</select>
+            </div>
+            <input id="bfHwName" type="text" placeholder="Название фурнитуры (например, LED-модуль)" class="input" />
+          </div>
+
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="bfPrio">Приоритет</label>
+              <select id="bfPrio" class="select"><option value="high">Срочно</option><option value="med" selected>По плану</option></select>
+            </div>
+            <div>
+              <label class="field-label" for="bfPlatform">Площадка</label>
+              <input id="bfPlatform" type="text" value="Pinduoduo" list="platformHints" placeholder="Pinduoduo / Kaspi / Ozon" class="input" />
+              <datalist id="platformHints">
+                <option value="Pinduoduo"></option>
+                <option value="Kaspi"></option>
+                <option value="Ozon"></option>
+                <option value="Wildberries"></option>
+                <option value="Taobao"></option>
+              </datalist>
+            </div>
+          </div>
+
+          <input id="bfCn" type="text" placeholder="Поиск CN (для Pinduoduo / Taobao)" class="input" />
+          <div class="form-grid-2">
+            <div><label class="field-label" for="bfQty">Кол-во (шт.)</label><input id="bfQty" type="number" inputmode="numeric" min="1" value="1" class="input" /></div>
+            <div><label class="field-label" for="bfPrice">Цена/шт (₸)</label><input id="bfPrice" type="number" inputmode="numeric" min="0" value="2200" class="input" /></div>
+          </div>
+          <input id="bfNote" type="text" placeholder="Примечание / задача" class="input" />
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="buyForm" class="btn btn-brand flex-1">Добавить в список</button>
+      `
+    });
+
+    function syncBuyKind() {
+      const isHw = kind === 'hardware';
+      document.getElementById('bfKindFil').classList.toggle('active', !isHw);
+      document.getElementById('bfKindHw').classList.toggle('active', isHw);
+      document.getElementById('bfFilFields').classList.toggle('hidden', isHw);
+      document.getElementById('bfHwFields').classList.toggle('hidden', !isHw);
+    }
+
+    document.getElementById('bfKindFil').addEventListener('click', () => { kind = 'filament'; syncBuyKind(); });
+    document.getElementById('bfKindHw').addEventListener('click', () => {
+      kind = 'hardware';
+      syncBuyKind();
+      if (Number(document.getElementById('bfQty').value) === 1) document.getElementById('bfQty').value = 10;
+    });
+
+    document.getElementById('bfHwSelect').addEventListener('change', e => {
+      const picked = state.hardware.find(x => x.id === e.target.value);
+      if (picked) {
+        document.getElementById('bfHwName').value = picked.name;
+        document.getElementById('bfPrice').value = picked.price;
+        document.getElementById('bfPlatform').value = picked.platform || 'Pinduoduo';
+      }
+    });
+
+    document.getElementById('buyForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const isHw = kind === 'hardware';
+      if (isHw) {
+        const hwName = document.getElementById('bfHwName').value.trim();
+        if (!hwName) { showToast('Укажите название фурнитуры'); return; }
+        state.toBuy.unshift({
+          id: 'B-' + Date.now(),
+          kind: 'hardware',
+          hwId: document.getElementById('bfHwSelect').value || '',
+          name: hwName,
+          priority: document.getElementById('bfPrio').value,
+          platform: document.getElementById('bfPlatform').value.trim() || 'Pinduoduo',
+          mat: 'HW',
+          finish: '',
+          color: hwName,
+          hex: '#8b5cf6',
+          brand: '',
+          cnQuery: document.getElementById('bfCn').value.trim(),
+          qty: Math.max(1, Math.round(Number(document.getElementById('bfQty').value) || 1)),
+          price: Math.max(0, Number(document.getElementById('bfPrice').value) || 0),
+          note: document.getElementById('bfNote').value.trim()
+        });
+      } else {
+        const color = document.getElementById('bfColor').value.trim();
+        if (!color) { showToast('Укажите цвет пластика'); return; }
+        state.toBuy.unshift({
+          id: 'B-' + Date.now(),
+          kind: 'filament',
+          hwId: '',
+          name: '',
+          priority: document.getElementById('bfPrio').value,
+          platform: document.getElementById('bfPlatform').value.trim() || 'Pinduoduo',
+          mat: document.getElementById('bfMat').value,
+          finish: document.getElementById('bfFinish').value.trim() || 'Базовый',
+          color,
+          hex: safeHex(document.getElementById('bfHex').value),
+          brand: document.getElementById('bfBrand').value.trim() || 'Pinduoduo',
+          cnQuery: document.getElementById('bfCn').value.trim(),
+          qty: Math.max(1, Math.round(Number(document.getElementById('bfQty').value) || 1)),
+          price: Math.max(0, Number(document.getElementById('bfPrice').value) || 0),
+          note: document.getElementById('bfNote').value.trim()
+        });
+      }
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast('Добавлено в список закупки');
+    });
+  }
+
+  function openHardwareFormModal(editId = null) {
+    const h = editId ? state.hardware.find(x => x.id === editId) : null;
+    const defId = h ? h.id : nextHwId();
+    openModal({
+      title: h ? `Фурнитура · ${esc(h.id)}` : 'Новая фурнитура на склад',
+      bodyHtml: `
+        <form id="hwForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="hfId">Код ID</label>
+              <input id="hfId" type="text" value="${esc(defId)}" required class="input" />
+            </div>
+            <div style="grid-column:span 2;">
+              <label class="field-label" for="hfName">Название</label>
+              <input id="hfName" type="text" required value="${esc(h?.name || '')}" placeholder="Например, LED-модуль MH001" class="input" />
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="hfQty">Остаток (шт.)</label>
+              <input id="hfQty" type="number" inputmode="numeric" min="0" value="${h?.qty ?? 10}" class="input font-bold" />
+            </div>
+            <div>
+              <label class="field-label" for="hfMin">Порог (шт.)</label>
+              <input id="hfMin" type="number" inputmode="numeric" min="0" value="${h?.min ?? 5}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="hfPrice">Цена/шт (₸)</label>
+              <input id="hfPrice" type="number" inputmode="numeric" min="0" value="${h?.price ?? 500}" class="input" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="hfPlatform">Площадка</label>
+              <input id="hfPlatform" type="text" value="${esc(h?.platform || 'Pinduoduo')}" placeholder="Pinduoduo / Kaspi / Ozon" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="hfNote">Примечание</label>
+              <input id="hfNote" type="text" value="${esc(h?.note || '')}" placeholder="Для каких изделий" class="input" />
+            </div>
+          </div>
+        </form>
+      `,
+      footHtml: `
+        ${h ? `<button id="hfDeleteBtn" type="button" class="btn btn-rose-soft">Удалить</button>` : '<button type="button" data-close-modal class="btn btn-outline">Отмена</button>'}
+        <button type="submit" form="hwForm" class="btn btn-brand flex-1">${h ? 'Сохранить' : 'Добавить'}</button>
+      `
+    });
+
+    if (h) {
+      document.getElementById('hfDeleteBtn').addEventListener('click', () => {
+        openConfirmModal('Удалить фурнитуру?', `Позиция «${h.name}» будет удалена со склада.`, 'Удалить', () => {
+          pushUndoSnapshot();
+          state.hardware = state.hardware.filter(x => x.id !== h.id);
+          state.calc.hardware.forEach(row => { if (row.hwId === h.id) row.hwId = ''; });
+          state.presets.forEach(p => { (p.hardware || []).forEach(row => { if (row.hwId === h.id) row.hwId = ''; }); });
+          logAction('delete', `Удалена фурнитура ${h.id} (${h.name})`);
+          saveState();
+          renderActiveView();
+          showToast('Фурнитура удалена', true);
+        });
+      });
+    }
+
+    document.getElementById('hwForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const newId = document.getElementById('hfId').value.trim() || defId;
+      const dup = state.hardware.some(x => x.id === newId && (!h || x.id !== h.id));
+      if (dup) { showToast(`ID "${newId}" уже занят`); return; }
+      const obj = {
+        id: newId,
+        name: document.getElementById('hfName').value.trim(),
+        qty: Math.max(0, Math.round(Number(document.getElementById('hfQty').value) || 0)),
+        min: Math.max(0, Math.round(Number(document.getElementById('hfMin').value) || 0)),
+        price: Math.max(0, Number(document.getElementById('hfPrice').value) || 0),
+        platform: document.getElementById('hfPlatform').value.trim() || 'Pinduoduo',
+        note: document.getElementById('hfNote').value.trim()
+      };
+      if (h) {
+        if (h.id !== newId) {
+          state.calc.hardware.forEach(row => { if (row.hwId === h.id) row.hwId = newId; });
+          state.presets.forEach(p => { (p.hardware || []).forEach(row => { if (row.hwId === h.id) row.hwId = newId; }); });
+          state.transit.forEach(t => { if (t.kind === 'hardware' && t.hwId === h.id) t.hwId = newId; });
+        }
+        Object.assign(h, obj);
+        logAction('edit', `Изменена фурнитура ${obj.id} (${obj.name})`);
+      } else {
+        state.hardware.unshift(obj);
+        logAction('add', `Добавлена фурнитура ${obj.id} (${obj.name}, ${obj.qty} шт.)`);
+      }
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(h ? 'Фурнитура обновлена' : 'Фурнитура добавлена');
+    });
+  }
+
+  function openHwRestockModal(id) {
+    const h = state.hardware.find(x => x.id === id);
+    if (!h) return;
+    openModal({
+      title: `Пополнить · ${esc(h.name)}`,
+      bodyHtml: `
+        <form id="hwRestockForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="text-xs text-muted">Сейчас на складе: <strong>${fmtNum(h.qty)} шт.</strong></div>
+          <div>
+            <label class="field-label" for="hrAddQty">Сколько поступило (шт.)</label>
+            <input id="hrAddQty" type="number" inputmode="numeric" min="1" required autofocus value="10" class="input font-bold" style="font-size:16px;" />
+          </div>
+          <div class="quick-4">
+            ${[5, 10, 20, 50].map(v => `<button type="button" data-hr-add="${v}" class="btn btn-sm btn-soft">+${v}</button>`).join('')}
+          </div>
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="hwRestockForm" class="btn btn-emerald flex-1">Добавить на склад</button>
+      `
+    });
+    document.querySelectorAll('[data-hr-add]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('hrAddQty').value = Number(btn.dataset.hrAdd);
+      });
+    });
+    document.getElementById('hwRestockForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const add = Math.max(1, Math.round(Number(document.getElementById('hrAddQty').value) || 0));
+      pushUndoSnapshot();
+      h.qty += add;
+      logAction('receive', `Фурнитура ${h.name}: +${add} шт. (стало ${h.qty} шт.)`);
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(`+${add} шт. · Остаток ${h.qty} шт.`, true);
+    });
+  }
+
+  function openOrderToTransitModal(prefill = null, removeBuyId = null, editId = null) {
+    const today = todayIso();
+    let kind = prefill?.kind === 'hardware' ? 'hardware' : 'filament';
+    const isEdit = Boolean(editId);
+    const hwOptions = `<option value="">— Новая позиция —</option>` + state.hardware.map(h =>
+      `<option value="${esc(h.id)}" ${prefill?.hwId === h.id ? 'selected' : ''}>🔩 ${esc(h.name)} (ост. ${h.qty} шт.)</option>`
+    ).join('');
+
+    openModal({
+      title: isEdit ? 'Редактировать заказ в пути' : 'Оформлен заказ → В пути',
+      bodyHtml: `
+        <form id="transitForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="seg-group" style="width:100%;">
+            <button type="button" id="tfKindFil" class="seg-btn flex-1 ${kind === 'filament' ? 'active' : ''}" style="justify-content:center;">Филамент</button>
+            <button type="button" id="tfKindHw" class="seg-btn flex-1 ${kind === 'hardware' ? 'active' : ''}" style="justify-content:center;">🔩 Фурнитура</button>
+          </div>
+
+          <div id="tfFilFields" class="${kind === 'hardware' ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="form-grid-3">
+              <select id="tfMat" class="select">
+                ${['PETG', 'PLA', 'TPU', 'ABS', 'ASA', 'PA'].map(m => `<option ${prefill?.mat === m ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+              <input id="tfFinish" type="text" value="${esc(prefill?.finish || 'Базовый')}" placeholder="Фактура" class="input" />
+              <input id="tfHex" type="color" value="${safeHex(prefill?.hex, '#38bdf8')}" class="input" style="padding:3px;" />
+            </div>
+            <div class="form-grid-2">
+              <input id="tfColor" type="text" value="${esc(prefill?.color || '')}" placeholder="Цвет" class="input" />
+              <input id="tfBrand" type="text" value="${esc(prefill?.brand || 'Lan Bo Da Yin')}" placeholder="Бренд / Магазин" class="input" />
+            </div>
+          </div>
+
+          <div id="tfHwFields" class="${kind === 'hardware' ? '' : 'hidden'}" style="display:flex; flex-direction:column; gap:10px;">
+            <div>
+              <label class="field-label" for="tfHwSelect">Привязать к складу фурнитуры</label>
+              <select id="tfHwSelect" class="select">${hwOptions}</select>
+            </div>
+            <input id="tfHwName" type="text" value="${esc(prefill?.name || '')}" placeholder="Название фурнитуры (например, LED-модуль MH001)" class="input" />
+          </div>
+
+          <div id="tfNumGrid" class="${kind === 'hardware' ? 'form-grid-2' : 'form-grid-3'}">
+            <div><label class="field-label" for="tfQty">Шт.</label><input id="tfQty" type="number" inputmode="numeric" min="1" value="${prefill?.qty || (kind === 'hardware' ? 10 : 1)}" class="input" /></div>
+            <div id="tfGramsWrap" class="${kind === 'hardware' ? 'hidden' : ''}"><label class="field-label" for="tfGrams">Вес/шт (г)</label><input id="tfGrams" type="number" inputmode="numeric" min="100" value="${prefill?.gramsPerRoll || 1000}" class="input" /></div>
+            <div><label class="field-label" for="tfPrice">Цена/шт (₸)</label><input id="tfPrice" type="number" inputmode="numeric" min="0" value="${prefill?.price ?? 2200}" class="input" /></div>
+          </div>
+          <div class="form-grid-2">
+            <div><label class="field-label" for="tfPlatform">Площадка</label><input id="tfPlatform" type="text" value="${esc(prefill?.platform || 'Pinduoduo')}" placeholder="Pinduoduo / Ozon / Kaspi" class="input" /></div>
+            <div><label class="field-label" for="tfEta">Ожидаемая дата (ETA)</label><input id="tfEta" type="date" value="${esc(prefill?.eta || today)}" class="input" /></div>
+          </div>
+          <div>
+            <label class="field-label" for="tfTrack">Трек-номер (для копирования в 1 тап)</label>
+            <input id="tfTrack" type="text" value="${esc(prefill?.track || '')}" placeholder="Например, YT88123456789" class="input" />
+          </div>
+          <input id="tfNote" type="text" value="${esc(prefill?.note || '')}" placeholder="Комментарий к доставке" class="input" />
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="transitForm" class="btn btn-sky flex-1">${isEdit ? 'Сохранить' : 'Перевести в «В пути»'}</button>
+      `
+    });
+
+    function syncKindUI() {
+      const isHw = kind === 'hardware';
+      document.getElementById('tfKindFil').classList.toggle('active', !isHw);
+      document.getElementById('tfKindHw').classList.toggle('active', isHw);
+      document.getElementById('tfFilFields').classList.toggle('hidden', isHw);
+      document.getElementById('tfHwFields').classList.toggle('hidden', !isHw);
+      document.getElementById('tfGramsWrap').classList.toggle('hidden', isHw);
+      document.getElementById('tfNumGrid').className = isHw ? 'form-grid-2' : 'form-grid-3';
+    }
+
+    document.getElementById('tfKindFil').addEventListener('click', () => { kind = 'filament'; syncKindUI(); });
+    document.getElementById('tfKindHw').addEventListener('click', () => { kind = 'hardware'; syncKindUI(); });
+
+    document.getElementById('tfHwSelect').addEventListener('change', e => {
+      const picked = state.hardware.find(x => x.id === e.target.value);
+      if (picked) {
+        document.getElementById('tfHwName').value = picked.name;
+        document.getElementById('tfPrice').value = picked.price;
+        document.getElementById('tfPlatform').value = picked.platform || 'Pinduoduo';
+      }
+    });
+
+    document.getElementById('transitForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const isHw = kind === 'hardware';
+      const existing = isEdit ? state.transit.find(x => x.id === editId) : null;
+      let payload = null;
+      if (isHw) {
+        const hwName = document.getElementById('tfHwName').value.trim();
+        if (!hwName) { showToast('Укажите название фурнитуры'); return; }
+        payload = {
+          id: existing ? existing.id : ('T-' + Date.now()),
+          kind: 'hardware',
+          hwId: document.getElementById('tfHwSelect').value || '',
+          name: hwName,
+          date: existing ? existing.date : today,
+          mat: 'HW',
+          finish: '',
+          color: hwName,
+          hex: '#8b5cf6',
+          brand: document.getElementById('tfPlatform').value.trim() || 'Pinduoduo',
+          qty: Math.max(1, Math.round(Number(document.getElementById('tfQty').value) || 1)),
+          gramsPerRoll: 0,
+          price: Math.max(0, Number(document.getElementById('tfPrice').value) || 0),
+          platform: document.getElementById('tfPlatform').value.trim() || 'Pinduoduo',
+          track: document.getElementById('tfTrack').value.trim(),
+          eta: document.getElementById('tfEta').value,
+          note: document.getElementById('tfNote').value.trim()
+        };
+      } else {
+        const color = document.getElementById('tfColor').value.trim();
+        if (!color) { showToast('Укажите цвет пластика'); return; }
+        payload = {
+          id: existing ? existing.id : ('T-' + Date.now()),
+          kind: 'filament',
+          hwId: '',
+          name: '',
+          date: existing ? existing.date : today,
+          mat: document.getElementById('tfMat').value,
+          finish: document.getElementById('tfFinish').value.trim() || 'Базовый',
+          color,
+          hex: safeHex(document.getElementById('tfHex').value, '#38bdf8'),
+          brand: document.getElementById('tfBrand').value.trim() || 'Pinduoduo',
+          qty: Math.max(1, Math.round(Number(document.getElementById('tfQty').value) || 1)),
+          gramsPerRoll: Math.max(100, Number(document.getElementById('tfGrams').value) || 1000),
+          price: Math.max(0, Number(document.getElementById('tfPrice').value) || 0),
+          platform: document.getElementById('tfPlatform').value.trim() || 'Pinduoduo',
+          track: document.getElementById('tfTrack').value.trim(),
+          eta: document.getElementById('tfEta').value,
+          note: document.getElementById('tfNote').value.trim()
+        };
+      }
+      if (existing) {
+        Object.assign(existing, payload);
+      } else {
+        state.transit.unshift(payload);
+        if (removeBuyId) state.toBuy = state.toBuy.filter(x => x.id !== removeBuyId);
+      }
+      saveState();
+      closeModal();
+      activeTab = 'transit';
+      renderActiveView();
+      showToast(existing ? 'Заказ обновлён' : 'Заказ добавлен в «В пути»');
+    });
+  }
+
+  function openReceiveModal(transitId) {
+    const t = state.transit.find(x => x.id === transitId);
+    if (!t) return;
+
+    if (t.kind === 'hardware') {
+      openModal({
+        title: 'Приёмка фурнитуры на склад',
+        bodyHtml: `
+          <form id="receiveHwForm" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="text-xs">🔩 <strong>${esc(t.name)}</strong> · в заказе ${t.qty} шт. (${fmtNum(t.price)} ₸/шт)</div>
+            <div>
+              <label class="field-label" for="rhQty">Принять сейчас (шт.)</label>
+              <input id="rhQty" type="number" inputmode="numeric" min="1" max="${t.qty}" value="${t.qty}" class="input font-bold" style="font-size:16px;" />
+            </div>
+          </form>
+        `,
+        footHtml: `
+          <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+          <button type="submit" form="receiveHwForm" class="btn btn-emerald flex-1">Принять на склад</button>
+        `
+      });
+      document.getElementById('receiveHwForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const recQty = Math.max(1, Math.min(t.qty, Math.round(Number(document.getElementById('rhQty').value) || t.qty)));
+        pushUndoSnapshot();
+        let target = t.hwId ? state.hardware.find(h => h.id === t.hwId) : null;
+        if (!target) {
+          target = state.hardware.find(h => normPart(h.name) === normPart(t.name));
+        }
+        if (target) {
+          target.qty += recQty;
+          if (t.price > 0) target.price = t.price;
+        } else {
+          state.hardware.unshift({
+            id: nextHwId(),
+            name: t.name,
+            qty: recQty,
+            min: Math.max(2, Math.round(recQty / 2)),
+            price: t.price,
+            platform: t.platform || 'Pinduoduo',
+            note: `Принято ${todayIso()}`
+          });
+        }
+        if (recQty >= t.qty) {
+          state.transit = state.transit.filter(x => x.id !== t.id);
+        } else {
+          t.qty -= recQty;
+        }
+        logAction('receive', `Принята фурнитура ${t.name}: +${recQty} шт.`);
+        saveState();
+        closeModal();
+        stockMode = 'hardware';
+        activeTab = 'stock';
+        renderActiveView();
+        showToast(`Принято на склад: ${recQty} шт.`, true);
+      });
+      return;
+    }
+
+    const isRefill = `${t.brand} ${t.note}`.toLowerCase().includes('refill');
+    const defTare = isRefill ? 0 : 210;
+    const tareOptions = TARE_PRESETS.map(p => `<option value="${p.grams}" ${p.grams === defTare ? 'selected' : ''}>${esc(p.label)}</option>`).join('');
+
+    openModal({
+      title: 'Приёмка заказа на склад',
+      bodyHtml: `
+        <form id="receiveForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="text-xs"><strong>${esc(t.color)}</strong> (${esc(t.mat)} ${esc(t.finish)}, ${esc(t.brand)}) · в заказе ${t.qty} шт.</div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="rfQty">Принять сейчас (шт.)</label>
+              <input id="rfQty" type="number" inputmode="numeric" min="1" max="${t.qty}" value="${t.qty}" class="input font-bold" />
+            </div>
+            <div>
+              <label class="field-label" for="rfNet">Факт. нетто/шт (г)</label>
+              <input id="rfNet" type="number" inputmode="numeric" min="100" value="${t.gramsPerRoll}" class="input font-bold" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="rfTarePreset">Пресет катушки</label>
+              <select id="rfTarePreset" class="select">${tareOptions}</select>
+            </div>
+            <div>
+              <label class="field-label" for="rfTare">Вес тары (г)</label>
+              <input id="rfTare" type="number" inputmode="numeric" min="0" value="${defTare}" class="input font-bold" />
+            </div>
+          </div>
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="receiveForm" class="btn btn-emerald flex-1">Принять на склад</button>
+      `
+    });
+
+    const presetEl = document.getElementById('rfTarePreset');
+    const tareEl = document.getElementById('rfTare');
+    presetEl.addEventListener('change', () => { tareEl.value = presetEl.value; });
+
+    document.getElementById('receiveForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const recQty = Math.max(1, Math.min(t.qty, Number(document.getElementById('rfQty').value) || t.qty));
+      const net = Math.max(100, Number(document.getElementById('rfNet').value) || 1000);
+      const tare = Math.max(0, Number(tareEl.value) || 0);
+      pushUndoSnapshot();
+      for (let i = 0; i < recQty; i++) {
+        state.spools.unshift({
+          id: nextSpoolId(),
+          mat: t.mat,
+          finish: t.finish,
+          color: t.color,
+          hex: safeHex(t.hex),
+          brand: t.brand,
+          initial: net,
+          net,
+          reserved: 0,
+          tare,
+          min: 300,
+          price: t.price,
+          lastDried: '',
+          lastUsed: todayIso(),
+          flow: '',
+          kFactor: '',
+          note: `Принято ${todayIso()}`
+        });
+      }
+      if (recQty >= t.qty) {
+        state.transit = state.transit.filter(x => x.id !== t.id);
+      } else {
+        t.qty -= recQty;
+      }
+      logAction('receive', `Принято ${recQty} шт. ${t.mat} ${t.color} (${net} г)`);
+      saveState();
+      closeModal();
+      activeTab = 'overview';
+      renderActiveView();
+      showToast(`Принято на склад: ${recQty} шт.`, true);
+    });
+  }
+
+  function openHistoryModal(selectedMonth = null) {
+    const curMonth = currentMonthIso();
+    const monthsSet = new Set([curMonth]);
+    state.history.forEach(h => {
+      if (h.month && /^\d{4}-\d{2}$/.test(h.month)) monthsSet.add(h.month);
+    });
+    const months = Array.from(monthsSet).sort().reverse();
+    const activeMonth = (selectedMonth && (selectedMonth === 'ALL' || months.includes(selectedMonth))) ? selectedMonth : curMonth;
+
+    let monthGrams = 0;
+    let monthPlasticCost = 0;
+    let monthHwQty = 0;
+    let monthHwCost = 0;
+    const byMat = new Map();
+    state.history.forEach(h => {
+      const matchMonth = activeMonth === 'ALL' ? true : (h.month === activeMonth);
+      if (!matchMonth || (h.type !== 'deduct' && h.type !== 'calc')) return;
+      if (h.mat === 'Фурнитура' || h.hwQty > 0) {
+        monthHwQty += h.hwQty || 0;
+        monthHwCost += h.cost || 0;
+      } else if (h.grams > 0) {
+        monthGrams += h.grams;
+        monthPlasticCost += h.cost || 0;
+        const m = h.mat || 'Смешанный';
+        byMat.set(m, (byMat.get(m) || 0) + h.grams);
+      }
+    });
+    const monthTotalCost = monthPlasticCost + monthHwCost;
+
+    const matBadges = Array.from(byMat.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([m, g]) => `<span class="badge ${matBadgeClass(m)}">${esc(m)}: ${fmtNum(g)} г</span>`)
+      .join('');
+    const hwBadge = monthHwQty > 0
+      ? `<span class="badge badge-hw">🔩 Фурнитура: ${fmtNum(monthHwQty)} шт. (${fmtNum(monthHwCost)} ₸)</span>`
+      : '';
+
+    const monthOpts = months.map(m => `<option value="${esc(m)}" ${m === activeMonth ? 'selected' : ''}>${esc(m)}</option>`).join('') +
+      `<option value="ALL" ${activeMonth === 'ALL' ? 'selected' : ''}>За всё время</option>`;
+
+    const statsHtml = `
+      <div class="stats-box">
+        <div class="stats-head-row">
+          <span class="section-heading">Аналитика расхода</span>
+          <select id="histMonthSelect" class="month-select" aria-label="Выбор месяца">${monthOpts}</select>
+        </div>
+        <div class="stats-grid">
+          <div>
+            <div class="text-11 text-muted">Пластик</div>
+            <div class="font-bold tabular" style="font-size:15px;">${fmtNum(monthGrams)} г <span class="text-11 text-muted" style="font-weight:400;">· ${fmtNum(monthPlasticCost)} ₸</span></div>
+          </div>
+          <div>
+            <div class="text-11 text-muted">Итого расход (пластик + фурн.)</div>
+            <div class="font-bold tabular" style="font-size:15px; color:var(--brand);">${fmtNum(monthTotalCost)} ₸</div>
+          </div>
+        </div>
+        ${(matBadges || hwBadge) ? `<div class="stats-mat-row">${matBadges}${hwBadge}</div>` : `<div class="text-11 text-muted">Нет списаний за выбранный период</div>`}
+      </div>
+    `;
+
+    const visibleHist = activeMonth === 'ALL'
+      ? state.history
+      : state.history.filter(h => h.month === activeMonth);
+
+    const rows = visibleHist.length
+      ? visibleHist.slice(0, 60).map(h => `
+          <div class="hist-row">
+            <span class="truncate">${esc(h.text)}</span>
+            <span class="text-11 text-muted shrink-0 tabular">${esc(h.at)}</span>
+          </div>
+        `).join('')
+      : `<div class="empty-state">Записей за выбранный период нет</div>`;
+
+    openModal({
+      title: `Журнал и аналитика (${state.history.length})`,
+      bodyHtml: `${statsHtml}<div style="display:flex; flex-direction:column; gap:6px;">${rows}</div>`,
+      footHtml: `
+        ${state.history.length ? `<button id="clearHistBtn" type="button" class="btn btn-rose-soft">Очистить</button>` : ''}
+        <button type="button" data-close-modal class="btn btn-brand flex-1">Закрыть</button>
+      `
+    });
+
+    document.getElementById('histMonthSelect').addEventListener('change', e => {
+      openHistoryModal(e.target.value);
+    });
+
+    const clr = document.getElementById('clearHistBtn');
+    if (clr) {
+      clr.addEventListener('click', () => {
+        openConfirmModal('Очистить журнал?', 'Вся история операций и статистика расхода будут удалены.', 'Очистить', () => {
+          pushUndoSnapshot();
+          state.history = [];
+          saveState();
+          renderActiveView();
+          showToast('Журнал очищен', true);
+        });
+      });
+    }
+  }
+
+  function openBackupModal() {
+    openModal({
+      title: 'Google Таблицы и Бэкап',
+      bodyHtml: `
+        <div class="cloud-box">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-bold">Google Таблицы (Телефон ↔ ПК)</span>
+            <span class="text-11 text-muted">${cloudCfg.lastSyncText ? 'Синхр. ' + esc(cloudCfg.lastSyncText) : 'Готово'}</span>
+          </div>
+          <div class="text-11 text-muted">
+            Профиль: <strong>${esc(currentUser || "Altinbek")}</strong>. База и читаемые листы (Склад, Фурнитура, В пути, Докупить, Журнал) хранятся в вашей Google Таблице.
+          </div>
+          <label class="check-row">
+            <input id="cloudAutoChk" type="checkbox" ${cloudCfg.autoSync ? 'checked' : ''} />
+            <span>Автосинхронизация после каждого изменения</span>
+          </label>
+          <div class="form-grid-2">
+            <button id="btnCloudPush" type="button" class="btn btn-sm btn-emerald">⬆ В Таблицу</button>
+            <button id="btnCloudPull" type="button" class="btn btn-sm btn-sky">⬇ Из Таблицы</button>
+          </div>
+          <div class="divider" style="margin-top:4px; padding-top:8px;">
+            <label class="field-label" for="cloudScriptUrlInput">URL скрипта Google (Apps Script)</label>
+            <div class="flex gap-15">
+              <input id="cloudScriptUrlInput" type="url" class="input flex-1" style="font-size:11.5px; min-height:34px;" value="${esc(getScriptUrl())}" placeholder="https://script.google.com/macros/s/.../exec" />
+              <button id="btnSaveScriptUrl" type="button" class="btn btn-sm btn-outline">Сохранить</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-heading">Локальный бэкап (JSON / CSV)</div>
+
+        <div class="form-grid-2">
+          <button id="btnExportJson" type="button" class="btn btn-brand">⬇ Скачать JSON</button>
+          <button id="btnExportCsv" type="button" class="btn btn-outline">⬇ Склад в CSV</button>
+        </div>
+
+        <label class="btn btn-soft btn-full" style="cursor:pointer;">
+          ⬆ Загрузить JSON-бэкап с устройства
+          <input id="importJsonInput" type="file" accept=".json" class="hidden" />
+        </label>
+
+        <div class="divider">
+          <div class="field-label">Быстрый перенос текстом (Telegram / Заметки):</div>
+          <div class="flex gap-2 mb-2">
+            <button id="btnCopyJsonText" type="button" class="btn btn-sm btn-outline flex-1">Скопировать базу</button>
+            <button id="btnApplyJsonText" type="button" class="btn btn-sm btn-emerald flex-1">Вставить из поля ниже</button>
+          </div>
+          <textarea id="pasteJsonArea" class="textarea" placeholder="Вставьте сюда ранее скопированный JSON..."></textarea>
+        </div>
+
+        <div class="divider">
+          <button id="btnResetDemo" type="button" class="btn btn-rose-soft btn-full">Сбросить к стартовым данным</button>
+        </div>
+      `,
+      footHtml: `<button type="button" data-close-modal class="btn btn-outline btn-full">Готово</button>`
+    });
+
+    const autoChk = document.getElementById('cloudAutoChk');
+    autoChk.addEventListener('change', () => {
+      cloudCfg.autoSync = autoChk.checked;
+      saveCloudCfg();
+      updateOnlineStatus();
+    });
+    const pushBtn = document.getElementById('btnCloudPush');
+    const pullBtn = document.getElementById('btnCloudPull');
+    document.getElementById('btnSaveScriptUrl').addEventListener('click', () => {
+      const val = document.getElementById('cloudScriptUrlInput').value.trim();
+      if (!isValidScriptUrl(val)) {
+        showToast('Укажите корректный URL вида https://script.google.com/macros/s/.../exec');
+        return;
+      }
+      cloudCfg.scriptUrl = val;
+      saveCloudCfg();
+      showToast('URL Google Apps Script сохранён');
+    });
+    pushBtn.addEventListener('click', async () => {
+      pushBtn.disabled = true; pullBtn.disabled = true;
+      pushBtn.textContent = 'Синхронизация...';
+      await pushToCloud({ silent: false, force: false });
+      pushBtn.disabled = false; pullBtn.disabled = false;
+      pushBtn.textContent = '⬆ В Таблицу';
+    });
+    pullBtn.addEventListener('click', async () => {
+      pushBtn.disabled = true; pullBtn.disabled = true;
+      pullBtn.textContent = 'Загрузка...';
+      const ok = await pullFromCloud(false);
+      pushBtn.disabled = false; pullBtn.disabled = false;
+      pullBtn.textContent = '⬇ Из Таблицы';
+      if (ok) closeModal();
+    });
+
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      downloadFile(`filamentos-backup-${todayIso()}.json`, JSON.stringify(state, null, 2), 'application/json');
+    });
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const escCsv = v => `"${String(v).replace(/"/g, '""')}"`;
+      const header = 'ID,Материал,Фактура,Цвет,Бренд,Нетто_г,Резерв_г,Номинал_г,Тара_г,Порог_г,Цена_KZT,Сушка,Flow,K,Примечание';
+      const rows = state.spools.map(s => [
+        s.id, s.mat, s.finish, s.color, s.brand, s.net, s.reserved || 0, s.initial, s.tare, s.min, s.price,
+        s.lastDried || '', s.flow || '', s.kFactor || '', s.note || ''
+      ].map(escCsv).join(','));
+      const hwSection = state.hardware.length ? [
+        '',
+        'ID,Название_фурнитуры,Площадка,Остаток_шт,Порог_шт,Цена_шт_KZT,Примечание',
+        ...state.hardware.map(h => [
+          h.id, h.name, h.platform || '', h.qty, h.min, h.price, h.note || ''
+        ].map(escCsv).join(','))
+      ] : [];
+      downloadFile(`filamentos-stock-${todayIso()}.csv`, '\uFEFF' + [header, ...rows, ...hwSection].join('\n'), 'text/csv;charset=utf-8');
+    });
+
+    document.getElementById('btnCopyJsonText').addEventListener('click', () => {
+      copyText(JSON.stringify(state), 'База скопирована в буфер');
+    });
+
+    function importFromRawJson(rawText) {
+      try {
+        const parsed = JSON.parse(rawText);
+        if (!Array.isArray(parsed.spools)) throw new Error('bad');
+        pushUndoSnapshot();
+        state = sanitizeState(parsed);
+        saveState();
+        closeModal();
+        renderActiveView();
+        showToast(`Импортировано катушек: ${state.spools.length}`, true);
+      } catch (err) {
+        showToast('Ошибка: некорректный формат JSON');
+      }
+    }
+
+    document.getElementById('btnApplyJsonText').addEventListener('click', () => {
+      const val = document.getElementById('pasteJsonArea').value.trim();
+      if (!val) { showToast('Вставьте JSON в текстовое поле'); return; }
+      importFromRawJson(val);
+    });
+
+    document.getElementById('importJsonInput').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => importFromRawJson(reader.result);
+      reader.readAsText(file);
+    });
+
+    document.getElementById('btnResetDemo').addEventListener('click', () => {
+      openConfirmModal('Сбросить всю базу?', 'Все текущие остатки, заказы, пресеты и журнал будут заменены на стартовый набор.', 'Сбросить', () => {
+        pushUndoSnapshot();
+        state = clone(DEFAULT_STATE);
+        saveState();
+        renderActiveView();
+        showToast('Стартовые данные восстановлены', true);
+      });
+    });
+  }
+
+  // --- Helper: aggregate calculator filament needs by spoolId ---
+  function getCalcPlanBySpool() {
+    const qty = Math.max(1, Number(state.calc.qty) || 1);
+    const totals = new Map();
+    state.calc.filaments.forEach(row => {
+      const need = (Math.max(0, Number(row.grams) || 0)) * qty;
+      if (row.spoolId && need > 0) {
+        totals.set(row.spoolId, (totals.get(row.spoolId) || 0) + need);
+      }
+    });
+    const plan = [];
+    totals.forEach((need, spoolId) => {
+      const sp = state.spools.find(s => s.id === spoolId);
+      if (sp) plan.push({ sp, need });
+    });
+    return { qty, plan };
+  }
+
+  // --- Global Event Wiring ---
+  window.addEventListener('online', () => {
+    updateOnlineStatus();
+    if (cloudCfg.autoSync) pullFromCloud(true);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !currentUser || !cloudCfg.autoSync || isSyncing || isPulling) return;
+    if (isDirty || syncDebounceTimer) {
+      scheduleCloudPush();
+      return;
+    }
+    pullFromCloud(true);
+  });
+  window.addEventListener('pagehide', flushPendingPushKeepalive);
+  window.addEventListener('offline', updateOnlineStatus);
+
+  document.querySelectorAll('[data-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.tab;
+      renderActiveView();
+    });
+  });
+
+  document.getElementById('authEditScriptBtn').addEventListener('click', () => {
+    syncAuthUrlUi(true);
+    const inp = document.getElementById('authScriptUrl');
+    if (inp) { inp.focus(); inp.select(); }
+  });
+
+  document.getElementById('logoutBtn').addEventListener('click', async () => {
+    if (syncDebounceTimer) {
+      clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = null;
+    }
+    if (isDirty && cloudCfg.autoSync && navigator.onLine !== false) {
+      await pushToCloud({ silent: true, force: false });
+    }
+    cloudCfg.sessionToken = '';
+    cloudCfg.user = '';
+    saveCloudCfg();
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    state = clone(DEFAULT_STATE);
+    undoSnapshot = null;
+    isDirty = false;
+    setLastSyncedTs(0);
+    showAuthGate('');
+    showToast('Вы вышли из профиля');
+  });
+
+  document.getElementById('authForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const scriptInput = document.getElementById('authScriptUrl');
+    const enteredUrl = scriptInput ? scriptInput.value.trim() : getScriptUrl();
+    const login = document.getElementById('authLogin').value.trim();
+    const password = document.getElementById('authPassword').value;
+    const errEl = document.getElementById('authError');
+    const btn = document.getElementById('authSubmitBtn');
+    errEl.classList.add('hidden');
+
+    if (!isValidScriptUrl(enteredUrl)) {
+      syncAuthUrlUi(true);
+      errEl.textContent = 'Вставьте корректный URL веб-приложения Google Apps Script (заканчивается на /exec)';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    cloudCfg.scriptUrl = enteredUrl;
+    saveCloudCfg();
+
+    btn.disabled = true;
+    btn.textContent = 'Вход...';
+    try {
+      const data = await callSheetsApi({ action: 'login', login, password });
+      if (!data || !data.ok || !data.token) {
+        errEl.textContent = (data && data.error) || 'Неверный логин или пароль';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      cloudCfg.sessionToken = data.token;
+      cloudCfg.user = data.user || login;
+      saveCloudCfg();
+      document.getElementById('authPassword').value = '';
+      enterApp(cloudCfg.user);
+    } catch (err) {
+      errEl.textContent = 'Нет связи с Google Apps Script. Проверьте URL и доступ («Все» / «Anyone»).';
+      errEl.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Войти';
+    }
+  });
+
+  document.getElementById('openBackupBtn').addEventListener('click', openBackupModal);
+  document.getElementById('openHistoryBtn').addEventListener('click', () => openHistoryModal(null));
+  document.getElementById('addSpoolBtn').addEventListener('click', () => openSpoolFormModal(null));
+  document.getElementById('addHwBtn').addEventListener('click', () => openHardwareFormModal(null));
+  document.getElementById('stockTabFil').addEventListener('click', () => { stockMode = 'filament'; renderStock(); });
+  document.getElementById('stockTabHw').addEventListener('click', () => { stockMode = 'hardware'; renderStock(); });
+  document.getElementById('hwFilterAll').addEventListener('click', () => { hwFilterLow = false; renderStock(); });
+  document.getElementById('hwFilterLow').addEventListener('click', () => { hwFilterLow = true; renderStock(); });
+  document.getElementById('ovAddSpoolBtn').addEventListener('click', () => openSpoolFormModal(null));
+  document.getElementById('addBuyBtn').addEventListener('click', openAddBuyModal);
+  document.getElementById('addTransitBtn').addEventListener('click', () => openOrderToTransitModal(null, null));
+
+  document.getElementById('copyBuyListBtn').addEventListener('click', () => {
+    const lines = [];
+    if (buyFilterPlatform === 'ALL') {
+      getDeficitGroups().forEach(g => {
+        lines.push(`[ДЕФИЦИТ] ${g.rep.mat} ${g.rep.finish} ${g.rep.color} (своб. ${g.totalAvail}г)`);
+      });
+      getHwDeficits().forEach(h => {
+        lines.push(`[ДЕФИЦИТ ФУРНИТУРА] ${h.name} (ост. ${h.qty} шт., порог ${h.min} шт.)`);
+      });
+    }
+    const items = buyFilterPlatform === 'ALL'
+      ? state.toBuy
+      : state.toBuy.filter(b => (b.platform || 'Pinduoduo') === buyFilterPlatform);
+    const byPlat = new Map();
+    items.forEach(b => {
+      const p = b.platform || 'Pinduoduo';
+      if (!byPlat.has(p)) byPlat.set(p, []);
+      byPlat.get(p).push(b);
+    });
+    byPlat.forEach((arr, plat) => {
+      lines.push(`\n— ${plat} —`);
+      arr.forEach(b => {
+        if (b.kind === 'hardware') {
+          lines.push(`🔩 ${b.name} — ${b.qty} шт.${b.cnQuery ? ' | CN: ' + b.cnQuery : ''}`);
+        } else {
+          lines.push(`${b.mat} ${b.finish} ${b.color} — ${b.qty} шт. (${b.brand})${b.cnQuery ? ' | CN: ' + b.cnQuery : ''}`);
+        }
+      });
+    });
+    if (!lines.length) { showToast('Список закупок пуст'); return; }
+    copyText(lines.join('\n').trim(), 'Список закупок скопирован');
+  });
+
+  // Modal close delegation + Escape key
+  document.getElementById('modalOverlay').addEventListener('click', e => {
+    if (e.target.id === 'modalOverlay' || e.target.closest('[data-close-modal]')) {
+      closeModal();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeModal();
+  });
+
+  // Undo button in Toast
+  document.getElementById('toastUndoBtn').addEventListener('click', () => {
+    if (!undoSnapshot) return;
+    state = undoSnapshot;
+    undoSnapshot = null;
+    saveState();
+    renderActiveView();
+    showToast('Действие отменено', false);
+  });
+
+  // Overview events
+  document.getElementById('overviewTransitStrip').addEventListener('click', e => {
+    const recBtn = e.target.closest('button[data-ov-receive]');
+    if (recBtn) { openReceiveModal(recBtn.dataset.ovReceive); return; }
+    const jump = e.target.closest('button[data-jump-tab]');
+    if (jump) { activeTab = jump.dataset.jumpTab; renderActiveView(); }
+  });
+
+  document.querySelectorAll('.ov-mat-chip').forEach(c => {
+    c.addEventListener('click', () => {
+      ovFilterMat = c.dataset.ovMat;
+      renderOverview();
+    });
+  });
+
+  document.getElementById('ovFilterLow').addEventListener('click', () => {
+    ovFilterLow = !ovFilterLow;
+    renderOverview();
+  });
+
+  document.getElementById('ovSearchBtn').addEventListener('click', () => {
+    activeTab = 'stock';
+    renderActiveView();
+    const inp = document.getElementById('stockSearch');
+    if (inp) { inp.focus(); inp.select(); }
+  });
+
+  document.getElementById('ovModeGrid').addEventListener('click', () => {
+    uiPrefs.overviewMode = 'grid';
+    saveUiPrefs();
+    renderOverview();
+  });
+
+  document.getElementById('ovModeTable').addEventListener('click', () => {
+    uiPrefs.overviewMode = 'table';
+    saveUiPrefs();
+    renderOverview();
+  });
+
+  document.getElementById('ovSortSelect').addEventListener('change', e => {
+    uiPrefs.overviewSort = VALID_OV_SORTS.has(e.target.value) ? e.target.value : 'default';
+    saveUiPrefs();
+    renderOverview();
+  });
+
+  document.getElementById('overviewContainer').addEventListener('click', e => {
+    const actionBtn = e.target.closest('button[data-ov-action]');
+    if (actionBtn) {
+      const { ovAction, id } = actionBtn.dataset;
+      if (ovAction === 'deduct') openDeductModal(id);
+      else if (ovAction === 'weigh') openWeighModal(id);
+      return;
+    }
+    const spoolBtn = e.target.closest('button[data-ov-spool]');
+    if (spoolBtn) openQuickSpoolModal(spoolBtn.dataset.ovSpool);
+  });
+
+  // Stock events
+  document.getElementById('stockSearch').addEventListener('input', e => {
+    stockSearchQuery = e.target.value;
+    renderStock();
+  });
+
+  document.querySelectorAll('.mat-chip').forEach(c => {
+    c.addEventListener('click', () => {
+      stockFilterMat = c.dataset.mat;
+      renderStock();
+    });
+  });
+
+  document.getElementById('filterMin300').addEventListener('click', () => { stockFilterMin300 = !stockFilterMin300; renderStock(); });
+  document.getElementById('filterLowOnly').addEventListener('click', () => { stockFilterLow = !stockFilterLow; renderStock(); });
+  document.getElementById('filterStaleOnly').addEventListener('click', () => { stockFilterStale = !stockFilterStale; renderStock(); });
+
+  document.getElementById('stockList').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const { action, id } = btn.dataset;
+    if (action === 'deduct') openDeductModal(id);
+    else if (action === 'weigh') openWeighModal(id);
+    else if (action === 'edit') openSpoolFormModal(id);
+    else if (action === 'hw-dec1' || action === 'hw-dec5') {
+      const h = state.hardware.find(x => x.id === id);
+      if (!h) return;
+      const step = action === 'hw-dec5' ? 5 : 1;
+      const actual = Math.min(h.qty, step);
+      if (!actual) { showToast('Остаток уже 0 шт.'); return; }
+      pushUndoSnapshot();
+      h.qty = Math.max(0, h.qty - step);
+      logAction('deduct', `Фурнитура ${h.name}: −${actual} шт. (ост. ${h.qty} шт.)`, { cost: actual * (Number(h.price) || 0), mat: 'Фурнитура', hwQty: actual });
+      saveState();
+      renderActiveView();
+      showToast(`${h.name}: −${actual} шт. (ост. ${h.qty})`, true);
+    } else if (action === 'hw-restock') openHwRestockModal(id);
+    else if (action === 'hw-edit') openHardwareFormModal(id);
+  });
+
+  // Buy events (including platform chips)
+  document.getElementById('view-buy').addEventListener('click', e => {
+    const platBtn = e.target.closest('button[data-buy-plat]');
+    if (platBtn) {
+      buyFilterPlatform = platBtn.dataset.buyPlat;
+      renderBuy();
+      return;
+    }
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const { action, id, query } = btn.dataset;
+    if (action === 'copy-cn') copyText(query, `Скопировано: ${query}`);
+    else if (action === 'order-buy') {
+      const b = state.toBuy.find(x => x.id === id);
+      if (b) openOrderToTransitModal(b, b.id);
+    } else if (action === 'order-from-stock') {
+      const s = state.spools.find(x => x.id === id);
+      if (s) openOrderToTransitModal({ kind: 'filament', mat: s.mat, finish: s.finish, color: s.color, hex: s.hex, brand: s.brand, qty: 1, price: s.price, platform: 'Pinduoduo', note: `Пополнение ${s.id}` }, null);
+    } else if (action === 'order-from-hw') {
+      const h = state.hardware.find(x => x.id === id);
+      if (h) openOrderToTransitModal({ kind: 'hardware', hwId: h.id, name: h.name, qty: Math.max(1, h.min * 2 - h.qty), price: h.price, platform: h.platform || 'Pinduoduo', note: `Пополнение ${h.id}` }, null);
+    } else if (action === 'del-buy') {
+      const b = state.toBuy.find(x => x.id === id);
+      if (!b) return;
+      const bLabel = b.kind === 'hardware' ? `${b.name} (Фурнитура)` : `${b.color} (${b.mat})`;
+      openConfirmModal('Удалить из корзины?', `Удалить позицию «${bLabel}» из плана закупок?`, 'Удалить', () => {
+        pushUndoSnapshot();
+        state.toBuy = state.toBuy.filter(x => x.id !== id);
+        saveState();
+        renderActiveView();
+        showToast('Удалено из плана закупок', true);
+      });
+    }
+  });
+
+  // Transit events
+  document.getElementById('transitList').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const { action, id, track } = btn.dataset;
+    if (action === 'copy-track') copyText(track, `Трек скопирован: ${track}`);
+    else if (action === 'edit-transit') {
+      const t = state.transit.find(x => x.id === id);
+      if (t) openOrderToTransitModal(t, null, t.id);
+    } else if (action === 'receive-transit') openReceiveModal(id);
+    else if (action === 'del-transit') {
+      const t = state.transit.find(x => x.id === id);
+      if (!t) return;
+      const label = t.kind === 'hardware' ? t.name : t.color;
+      openConfirmModal('Удалить заказ в пути?', `Удалить доставку «${label} × ${t.qty} шт.»?`, 'Удалить', () => {
+        pushUndoSnapshot();
+        state.transit = state.transit.filter(x => x.id !== id);
+        saveState();
+        renderActiveView();
+        showToast('Заказ удалён', true);
+      });
+    }
+  });
+
+  // Calculator events
+  document.getElementById('calcPresetSelect').addEventListener('change', e => {
+    const pid = e.target.value;
+    activePresetId = pid;
+    if (!pid) { renderCalc(); return; }
+    const p = state.presets.find(x => x.id === pid);
+    if (!p) return;
+    state.calc = {
+      ...state.calc,
+      projectName: p.name,
+      filaments: clone(p.filaments),
+      hardware: clone(p.hardware),
+      hours: p.hours,
+      hourRate: p.hourRate,
+      scrapPct: Number.isFinite(Number(p.scrapPct)) ? p.scrapPct : 5,
+      markup: p.markup
+    };
+    const validIds = new Set(state.spools.map(s => s.id));
+    const hadMissing = (p.filaments || []).some(f => f.spoolId && !validIds.has(f.spoolId));
+    saveState();
+    renderCalc();
+    showToast(hadMissing ? `Пресет «${p.name}»: заменена удалённая катушка — проверьте цвета` : `Загружен пресет «${p.name}»`);
+  });
+
+  document.getElementById('calcSavePresetBtn').addEventListener('click', () => {
+    const name = (state.calc.projectName || '').trim();
+    if (!name) { showToast('Введите название проекта'); return; }
+    const existing = state.presets.find(p => p.name.toLowerCase() === name.toLowerCase());
+    const data = {
+      id: existing ? existing.id : 'P-' + Date.now(),
+      name,
+      filaments: clone(state.calc.filaments),
+      hardware: clone(state.calc.hardware),
+      hours: state.calc.hours,
+      hourRate: state.calc.hourRate,
+      scrapPct: state.calc.scrapPct,
+      markup: state.calc.markup
+    };
+    if (existing) Object.assign(existing, data);
+    else state.presets.unshift(data);
+    activePresetId = data.id;
+    saveState();
+    renderCalc();
+    showToast(`Пресет «${name}» сохранён`);
+  });
+
+  document.getElementById('calcDelPresetBtn').addEventListener('click', () => {
+    if (!activePresetId) return;
+    const target = state.presets.find(p => p.id === activePresetId);
+    if (!target) return;
+    openConfirmModal('Удалить пресет?', `Пресет «${target.name}» будет удалён из списка.`, 'Удалить', () => {
+      pushUndoSnapshot();
+      state.presets = state.presets.filter(p => p.id !== activePresetId);
+      activePresetId = '';
+      saveState();
+      renderCalc();
+      showToast('Пресет удалён', true);
+    });
+  });
+
+  document.getElementById('calcProjectName').addEventListener('input', e => {
+    state.calc.projectName = e.target.value;
+    saveState();
+  });
+
+  ['calcHours', 'calcHourRate', 'calcScrap', 'calcQty', 'calcMarkup'].forEach(id => {
+    document.getElementById(id).addEventListener('input', () => {
+      state.calc.hours = Math.max(0, Number(document.getElementById('calcHours').value) || 0);
+      state.calc.hourRate = Math.max(0, Number(document.getElementById('calcHourRate').value) || 0);
+      state.calc.scrapPct = Math.max(0, Math.min(90, Number(document.getElementById('calcScrap').value) || 0));
+      state.calc.qty = Math.max(1, Math.round(Number(document.getElementById('calcQty').value) || 1));
+      state.calc.markup = Math.max(0, Number(document.getElementById('calcMarkup').value) || 0);
+      saveState();
+      recalcTotals();
+    });
+  });
+
+  document.getElementById('calcAddFilBtn').addEventListener('click', () => {
+    if (state.calc.filaments.length >= 6) { showToast('Максимум 6 цветов в расчёте'); return; }
+    state.calc.filaments.push({ spoolId: state.spools[0]?.id || '', grams: 50 });
+    saveState();
+    renderCalc();
+  });
+
+  document.getElementById('calcAddHwBtn').addEventListener('click', () => {
+    state.calc.hardware.push({ hwId: '', name: 'Комплектующая', qty: 1, price: 500 });
+    saveState();
+    renderCalc();
+  });
+
+  document.getElementById('calcHwPresets').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-hw-stock-add]');
+    if (!btn) return;
+    const h = state.hardware.find(x => x.id === btn.dataset.hwStockAdd);
+    if (!h) return;
+    state.calc.hardware.push({ hwId: h.id, name: h.name, qty: 1, price: h.price });
+    saveState();
+    renderCalc();
+  });
+
+  document.getElementById('calcFilRows').addEventListener('input', e => {
+    const sel = e.target.dataset.calcFilSelect;
+    const gr = e.target.dataset.calcFilGrams;
+    if (sel !== undefined) state.calc.filaments[Number(sel)].spoolId = e.target.value;
+    if (gr !== undefined) state.calc.filaments[Number(gr)].grams = Math.max(0, Number(e.target.value) || 0);
+    saveState();
+    recalcTotals();
+  });
+
+  document.getElementById('calcFilRows').addEventListener('click', e => {
+    const del = e.target.dataset.calcFilDel;
+    if (del !== undefined) {
+      state.calc.filaments.splice(Number(del), 1);
+      saveState();
+      renderCalc();
+    }
+  });
+
+  document.getElementById('calcHwRows').addEventListener('change', e => {
+    const sel = e.target.dataset.calcHwSelect;
+    if (sel === undefined) return;
+    const idx = Number(sel);
+    const hwId = e.target.value;
+    state.calc.hardware[idx].hwId = hwId;
+    if (hwId) {
+      const h = state.hardware.find(x => x.id === hwId);
+      if (h) {
+        state.calc.hardware[idx].name = h.name;
+        state.calc.hardware[idx].price = h.price;
+      }
+    }
+    saveState();
+    renderCalc();
+  });
+
+  document.getElementById('calcHwRows').addEventListener('input', e => {
+    const nm = e.target.dataset.calcHwName;
+    const qt = e.target.dataset.calcHwQty;
+    const pr = e.target.dataset.calcHwPrice;
+    if (nm !== undefined) state.calc.hardware[Number(nm)].name = e.target.value;
+    if (qt !== undefined) state.calc.hardware[Number(qt)].qty = Math.max(1, Number(e.target.value) || 1);
+    if (pr !== undefined) state.calc.hardware[Number(pr)].price = Math.max(0, Number(e.target.value) || 0);
+    saveState();
+    recalcTotals();
+  });
+
+  document.getElementById('calcHwRows').addEventListener('click', e => {
+    const del = e.target.dataset.calcHwDel;
+    if (del !== undefined) {
+      state.calc.hardware.splice(Number(del), 1);
+      saveState();
+      renderCalc();
+    }
+  });
+
+  document.getElementById('calcReserveBtn').addEventListener('click', () => {
+    const { qty, plan } = getCalcPlanBySpool();
+    if (!plan.length) { showToast('Укажите расход в граммах'); return; }
+    pushUndoSnapshot();
+    let totalRes = 0;
+    let totalShort = 0;
+    plan.forEach(({ sp, need }) => {
+      sp.reserved = (Number(sp.reserved) || 0) + need;
+      totalRes += need;
+      if (sp.reserved > sp.net) totalShort += (sp.reserved - sp.net);
+    });
+    logAction('reserve', `Резерв «${state.calc.projectName || 'Проект'}» (${qty} шт.): ${totalRes} г`);
+    saveState();
+    renderActiveView();
+    const msg = totalShort > 0
+      ? `Резерв ${fmtNum(totalRes)} г (не хватает ${fmtNum(totalShort)} г — см. Докупить)`
+      : `Зарезервировано ${fmtNum(totalRes)} г`;
+    showToast(msg, true);
+  });
+
+  document.getElementById('calcDeductBtn').addEventListener('click', () => {
+    const { qty, plan } = getCalcPlanBySpool();
+    const hwTotals = new Map();
+    state.calc.hardware.forEach(row => {
+      if (row.hwId) {
+        const need = Math.max(1, Number(row.qty) || 1) * qty;
+        hwTotals.set(row.hwId, (hwTotals.get(row.hwId) || 0) + need);
+      }
+    });
+    const hwPlan = [];
+    hwTotals.forEach((need, hwId) => {
+      const h = state.hardware.find(x => x.id === hwId);
+      if (h) hwPlan.push({ h, need });
+    });
+
+    if (!plan.length && !hwPlan.length) { showToast('Укажите расход пластика или выберите фурнитуру со склада'); return; }
+
+    const shortage = [];
+    plan.forEach(({ sp, need }) => {
+      if (sp.net < need) shortage.push(`${sp.id} (нужно ${need} г, есть ${sp.net} г)`);
+    });
+    hwPlan.forEach(({ h, need }) => {
+      if (h.qty < need) shortage.push(`${h.name} (нужно ${need} шт., есть ${h.qty} шт.)`);
+    });
+
+    const executeDeduct = () => {
+      pushUndoSnapshot();
+      let actualGrams = 0;
+      let actualHw = 0;
+      plan.forEach(({ sp, need }) => {
+        const actual = Math.min(sp.net, need);
+        const cost = actual * spoolCostPerGram(sp);
+        sp.net = Math.max(0, sp.net - need);
+        sp.lastUsed = todayIso();
+        if (sp.reserved > 0) sp.reserved = Math.max(0, sp.reserved - actual);
+        actualGrams += actual;
+        if (actual > 0) {
+          logAction('calc', `Партия «${state.calc.projectName || 'Проект'}» (${qty} шт.) · ${sp.id}: −${actual} г`, {
+            grams: actual,
+            cost,
+            mat: sp.mat
+          });
+        }
+      });
+      hwPlan.forEach(({ h, need }) => {
+        const actual = Math.min(h.qty, need);
+        h.qty = Math.max(0, h.qty - need);
+        actualHw += actual;
+        if (actual > 0) {
+          logAction('deduct', `Партия «${state.calc.projectName || 'Проект'}» · 🔩 ${h.name}: −${actual} шт.`, { cost: actual * (Number(h.price) || 0), mat: 'Фурнитура', hwQty: actual });
+        }
+      });
+      saveState();
+      renderActiveView();
+      const parts = [];
+      if (actualGrams > 0) parts.push(`${fmtNum(actualGrams)} г`);
+      if (actualHw > 0) parts.push(`фурнитура ${actualHw} шт.`);
+      showToast(`Списано: ${parts.join(' + ')}`, true);
+    };
+
+    if (shortage.length) {
+      openConfirmModal(
+        'Нехватка на складе',
+        `Недостаточно остатка: ${shortage.join(', ')}. Списать доступный остаток до 0?`,
+        'Списать всё равно',
+        executeDeduct
+      );
+    } else {
+      executeDeduct();
+    }
+  });
+
+  // Unregister any old Service Worker (online-only mode)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(regs => {
+      regs.forEach(r => r.unregister());
+    }).catch(() => {});
+  }
+
+  // Init via Owner Session Check
+  checkSession();
+})();
