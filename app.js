@@ -1,4 +1,4 @@
-/* FilamentOS v5.0 — GitHub Pages + Google Sheets (Apps Script) Edition */
+/* FilamentOS v5.1 — Solid-Color Grouped Tiles + Threshold Borders (GitHub Pages + Google Sheets) */
 (() => {
   'use strict';
 
@@ -1151,45 +1151,83 @@
     if (!list.length) {
       container.innerHTML = `<div class="empty-state">${ovFilterLow ? 'Дефицита нет — все позиции в норме' : 'Катушки не найдены по текущему фильтру'}</div>`;
     } else if (mode === 'grid') {
+      // Group identical spools (Material + Finish + Color) into a single color tile
+      const groupMap = new Map();
+      list.forEach(s => {
+        const key = normKey(s.mat, s.finish, s.color);
+        if (!groupMap.has(key)) {
+          groupMap.set(key, {
+            key,
+            spools: [],
+            mat: s.mat,
+            finish: s.finish,
+            color: s.color,
+            hex: s.hex,
+            totalNet: 0,
+            totalReserved: 0,
+            isLow: false,
+            maxStaleDays: 0
+          });
+        }
+        const g = groupMap.get(key);
+        g.spools.push(s);
+        g.totalNet += Number(s.net) || 0;
+        g.totalReserved += Number(s.reserved) || 0;
+        if (getSpoolStatus(s, stats).code === 'low') g.isLow = true;
+        const d = daysSince(s.lastUsed);
+        if (d !== null && d > g.maxStaleDays) g.maxStaleDays = d;
+      });
+
+      const groups = Array.from(groupMap.values());
+      if (sortMode !== 'default') {
+        groups.sort((a, b) => {
+          if (sortMode === 'deficit') {
+            const aCrit = a.totalNet < 250 ? 0 : (a.totalNet < 500 || a.isLow ? 1 : 2);
+            const bCrit = b.totalNet < 250 ? 0 : (b.totalNet < 500 || b.isLow ? 1 : 2);
+            if (aCrit !== bCrit) return aCrit - bCrit;
+            return a.totalNet - b.totalNet;
+          }
+          if (sortMode === 'net-asc') return a.totalNet - b.totalNet;
+          if (sortMode === 'net-desc') return b.totalNet - a.totalNet;
+          if (sortMode === 'alpha') return String(a.color || '').localeCompare(String(b.color || ''), 'ru');
+          if (sortMode === 'stale') return b.maxStaleDays - a.maxStaleDays;
+          return 0;
+        });
+      }
+
       container.innerHTML = `
         <div class="ov-grid">
-          ${list.map(s => {
-            const pct = Math.max(0, Math.min(100, Math.round((s.net / (s.initial || 1000)) * 100)));
-            const st = getSpoolStatus(s, stats);
-            const barColor = st.code === 'low' ? 'var(--rose)' : (pct < 40 ? 'var(--amber)' : 'var(--emerald)');
-            const sf = shortFinish(s.finish);
-            const resTitle = `Резерв ${fmtNum(s.reserved)} г · ${spoolAvail(s) < 0 ? 'нехватка ' + fmtNum(Math.abs(spoolAvail(s))) + ' г' : 'свободно ' + fmtNum(spoolAvail(s)) + ' г'}`;
-            const hex = safeHex(s.hex);
-            const isTrans = isTransparent(s);
-            const isWhite = hex.toLowerCase() === '#ffffff' || hex.toLowerCase() === '#f4f4f0';
-            const fillBg = isTrans
-              ? ''
-              : (isWhite
-                  ? 'linear-gradient(180deg, rgba(241,245,249,0.44) 0%, rgba(148,163,184,0.34) 100%)'
-                  : `color-mix(in srgb, ${hex} 34%, #0d1322)`);
-            const lineCol = isWhite ? 'rgba(248,250,252,0.72)' : `color-mix(in srgb, ${hex} 78%, #ffffff)`;
+          ${groups.map(g => {
+            const sf = shortFinish(g.finish);
+            const matLabel = sf ? `${g.mat} ${sf}` : g.mat;
+            const hex = safeHex(g.hex);
+            const isTrans = isTransparent(g);
+            let ringClass = 'tile-ring-neutral';
+            if (g.totalNet > 1000) ringClass = 'tile-ring-green';
+            else if (g.totalNet < 250) ringClass = 'tile-ring-red';
+            else if (g.totalNet < 500) ringClass = 'tile-ring-amber';
+
+            const countBadge = g.spools.length > 1
+              ? `<span class="tile-pill-count" title="Катушек: ${g.spools.length}">×${g.spools.length}</span>`
+              : '';
+            const resBadge = g.totalReserved > 0
+              ? `<span class="tile-pill-res" title="В резерве: ${fmtNum(g.totalReserved)} г">Р</span>`
+              : '';
+            const titleText = `${g.color} · ${matLabel} · ${fmtNum(g.totalNet)} г${g.spools.length > 1 ? ` (${g.spools.length} катуш.)` : ''}`;
+            const dataAttr = g.spools.length === 1
+              ? `data-ov-spool="${esc(g.spools[0].id)}"`
+              : `data-ov-group="${esc(g.key)}"`;
+
             return `
-              <button type="button" data-ov-spool="${esc(s.id)}" class="spool-tile ${st.code === 'low' ? 'is-low' : ''}">
-                <div class="tile-level-fill ${isTrans ? 'is-transparent-fill' : ''}" style="height:${pct}%; ${fillBg ? `background:${fillBg};` : ''} --level-line:${lineCol};"></div>
-                <div class="swatch-strip ${isTrans ? 'swatch-transparent' : ''}" style="background-color:${hex};"></div>
-                <div class="tile-body">
-                  <div class="tile-head">
-                    <span class="tile-color truncate">${esc(s.color)}</span>
-                    <span class="tile-head-right">
-                      ${s.reserved > 0 ? `<span class="badge-res-mini ${s.reserved > s.net ? 'badge-low' : 'badge-reserve'}" title="${esc(resTitle)}">Р</span>` : ''}
-                      <span class="status-dot ${st.dot}" title="${esc(st.label)}"></span>
-                    </span>
+              <button type="button" ${dataAttr} class="spool-tile spool-tile-solid ${ringClass}" title="${esc(titleText)}" aria-label="${esc(titleText)}">
+                <div class="tile-solid-inner ${isTrans ? 'is-transparent-solid' : ''}" style="background-color:${hex};">
+                  <div class="tile-solid-top">
+                    <span class="tile-pill-mat">${esc(matLabel)}</span>
+                    ${(countBadge || resBadge) ? `<span class="tile-solid-badges">${resBadge}${countBadge}</span>` : ''}
                   </div>
-                  <div class="tile-sub">
-                    <span class="truncate">${esc(s.id)}${sf ? ' · ' + esc(sf) : ''}</span>
+                  <div class="tile-solid-bottom">
+                    <span class="tile-pill-weight">${fmtNum(g.totalNet)}г</span>
                   </div>
-                  <div class="tile-foot">
-                    <span class="badge ${matBadgeClass(s.mat)}">${esc(s.mat)}${sf ? `<span class="hide-xs"> ${esc(sf)}</span>` : ''}</span>
-                    <span class="tile-grams tabular">${fmtNum(s.net)}г<span class="tile-pct">${pct}%</span></span>
-                  </div>
-                </div>
-                <div class="progress-track">
-                  <div class="progress-fill" style="width:${pct}%; background:${barColor};"></div>
                 </div>
               </button>
             `;
@@ -1769,6 +1807,63 @@
     document.getElementById('confirmOkBtn').addEventListener('click', () => {
       closeModal();
       onConfirm();
+    });
+  }
+
+  function openSpoolGroupModal(groupKey) {
+    const spools = state.spools.filter(s => normKey(s.mat, s.finish, s.color) === groupKey);
+    if (!spools.length) return;
+    if (spools.length === 1) {
+      openQuickSpoolModal(spools[0].id);
+      return;
+    }
+    const first = spools[0];
+    const totalNet = spools.reduce((acc, s) => acc + (Number(s.net) || 0), 0);
+    const sf = shortFinish(first.finish);
+
+    openModal({
+      title: `${esc(first.color)} · ${esc(first.mat)}${sf ? ' ' + esc(sf) : ''} (×${spools.length})`,
+      bodyHtml: `
+        <div class="flex items-center justify-between gap-2" style="padding:10px; border-radius:12px; background:var(--surface-2);">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="swatch-box ${isTransparent(first) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(first.hex)};"></div>
+            <div class="min-w-0">
+              <div class="text-xs text-muted">Суммарно на складе (${spools.length} катуш.)</div>
+              <div class="font-bold tabular" style="font-size:17px;">${fmtNum(totalNet)} г</div>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          ${spools.map(s => `
+            <div class="group-spool-row">
+              <button type="button" data-grp-open="${esc(s.id)}" class="group-spool-main">
+                <div class="flex items-center gap-15">
+                  <span class="font-bold text-sm">${esc(s.id)}</span>
+                  <span class="text-xs text-muted truncate">${esc(s.brand || 'Без бренда')}</span>
+                </div>
+                <div class="text-xs text-muted tabular" style="margin-top:2px;">
+                  Остаток: <strong style="color:var(--text);">${fmtNum(s.net)} г</strong>${s.reserved > 0 ? ` · Резерв ${fmtNum(s.reserved)} г` : ''}
+                </div>
+              </button>
+              <div class="flex items-center gap-15 shrink-0">
+                <button type="button" data-grp-deduct="${esc(s.id)}" class="table-act" title="Списать">−г</button>
+                <button type="button" data-grp-weigh="${esc(s.id)}" class="table-act weigh" title="Взвесить">⚖</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `,
+      footHtml: `<button type="button" data-close-modal class="btn btn-outline btn-full">Закрыть</button>`
+    });
+
+    document.querySelectorAll('[data-grp-open]').forEach(btn => {
+      btn.addEventListener('click', () => openQuickSpoolModal(btn.dataset.grpOpen));
+    });
+    document.querySelectorAll('[data-grp-deduct]').forEach(btn => {
+      btn.addEventListener('click', () => openDeductModal(btn.dataset.grpDeduct));
+    });
+    document.querySelectorAll('[data-grp-weigh]').forEach(btn => {
+      btn.addEventListener('click', () => openWeighModal(btn.dataset.grpWeigh));
     });
   }
 
@@ -3201,6 +3296,11 @@
       const { ovAction, id } = actionBtn.dataset;
       if (ovAction === 'deduct') openDeductModal(id);
       else if (ovAction === 'weigh') openWeighModal(id);
+      return;
+    }
+    const groupBtn = e.target.closest('button[data-ov-group]');
+    if (groupBtn) {
+      openSpoolGroupModal(groupBtn.dataset.ovGroup);
       return;
     }
     const spoolBtn = e.target.closest('button[data-ov-spool]');
