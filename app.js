@@ -1,10 +1,10 @@
-/* FilamentOS v5.1 — Solid-Color Grouped Tiles + Threshold Borders (GitHub Pages + Google Sheets) */
+/* FilamentOS v5.2 — Spool Archive & Brand Comparison + Transit Form Labels (GitHub Pages + Google Sheets) */
 (() => {
   'use strict';
 
   // Опционально: вставьте сюда ваш URL веб-приложения Google Apps Script (/exec),
   // чтобы не вводить его на телефоне и ПК вручную.
-  const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwB62na5dVOsHZ77Us8RNwKuOPTDnibQoJ054YemHcwn_HtWfN9vp69JvhYRrYfEOZnOQ/exec';
+  const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbynifCBBBMTktULw4lgs1tIm8Yh9eiwpyDJto2uJsP86fHVbqNb2Ao2tZDBC8GY9UXz9w/exec';
 
   const STORAGE_KEY = 'filament_os_state_v2';
   const LEGACY_KEY = 'filament_os_state_v1';
@@ -89,7 +89,8 @@
         markup: 100
       }
     ],
-    history: []
+    history: [],
+    archive: []
   };
 
   // --- Utilities ---
@@ -361,6 +362,33 @@
         }))
       : [];
 
+    // 5. Sanitize Archive (finished spools for brand/price/quality comparison)
+    const archive = Array.isArray(raw.archive)
+      ? raw.archive.filter(a => a && typeof a === 'object').map((a, idx) => {
+          const initial = Math.max(100, Number(a.initial) || 1000);
+          const price = Math.max(0, Number(a.price) || 0);
+          const rating = Math.max(1, Math.min(5, Math.round(Number(a.rating) || 4)));
+          return {
+            id: String(a.id || `A-${Date.now()}-${idx}`),
+            origId: String(a.origId || '').trim(),
+            mat: String(a.mat || 'PLA').trim(),
+            finish: String(a.finish || 'Базовый').trim(),
+            color: String(a.color || 'Без названия').trim(),
+            hex: safeHex(a.hex, '#94a3b8'),
+            brand: String(a.brand || 'Склад').trim(),
+            initial,
+            price,
+            costPerGram: Number((price / initial).toFixed(2)),
+            flow: String(a.flow || '').trim(),
+            kFactor: String(a.kFactor || '').trim(),
+            note: String(a.note || '').trim(),
+            rating,
+            review: String(a.review || '').trim(),
+            archivedAt: String(a.archivedAt || todayIso()).trim()
+          };
+        })
+      : [];
+
     return {
       version: 4,
       updatedAt: Math.max(0, Number(raw.updatedAt) || 0),
@@ -370,7 +398,8 @@
       toBuy,
       calc,
       presets,
-      history
+      history,
+      archive
     };
   }
 
@@ -488,6 +517,7 @@
   let stockMode = 'filament'; // filament | hardware
   let stockFilterMat = 'ALL';
   let hwFilterLow = false;
+  let archFilterMat = 'ALL';
   let stockFilterMin300 = false;
   let stockFilterLow = false;
   let stockFilterStale = false;
@@ -1315,24 +1345,93 @@
     }
   }
 
+  function renderArchiveStock() {
+    document.querySelectorAll('.arch-mat-chip').forEach(c => {
+      c.classList.toggle('active', c.dataset.archMat === archFilterMat);
+    });
+    const q = stockSearchQuery.trim().toLowerCase();
+    const list = (state.archive || []).filter(a => {
+      if (archFilterMat !== 'ALL' && a.mat !== archFilterMat) return false;
+      if (q) {
+        const hay = `${a.origId} ${a.mat} ${a.finish} ${a.color} ${a.brand} ${a.review} ${a.note}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const listEl = document.getElementById('stockList');
+    if (!list.length) {
+      listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">${(state.archive || []).length ? 'В архиве ничего не найдено по фильтру' : 'Архив пуст. Когда катушка закончится, нажмите «В архив» в её настройках — здесь сохранятся бренд, цена, калибровки и ваш отзыв.'}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = list.map(a => {
+      const stars = '★'.repeat(a.rating || 4) + '☆'.repeat(Math.max(0, 5 - (a.rating || 4)));
+      const perGram = ((Number(a.price) || 0) / Math.max(100, Number(a.initial) || 1000)).toFixed(2);
+      const calib = [a.flow ? `Flow ${a.flow}` : '', a.kFactor ? `K ${a.kFactor}` : ''].filter(Boolean).join(' · ');
+      return `
+        <div class="card">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="swatch-box ${isTransparent(a) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(a.hex)};"></div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-15">
+                  <span class="text-sm font-bold truncate">${esc(a.color)}</span>
+                  <span class="badge ${matBadgeClass(a.mat)}">${esc(a.mat)}</span>
+                </div>
+                <div class="text-11 text-muted truncate">${esc(a.brand)} · ${esc(a.finish)}${a.origId ? ' · ' + esc(a.origId) : ''}</div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="arch-stars" title="Оценка качества: ${a.rating}/5">${stars}</div>
+              <div class="text-11 text-muted tabular">${esc(a.archivedAt || '')}</div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 text-xs" style="margin-top:8px;">
+            <span class="font-bold tabular">${fmtNum(a.price)} ₸ <span class="text-muted" style="font-weight:400;">(${perGram} ₸/г · ${fmtNum(a.initial)} г)</span></span>
+          </div>
+
+          ${calib ? `<div class="text-11 text-muted" style="margin-top:4px;">Калибровка: <strong>${esc(calib)}</strong></div>` : ''}
+          ${a.review ? `<div class="arch-review-box" style="margin-top:6px;">${esc(a.review)}</div>` : ''}
+          ${a.note ? `<div class="text-11 text-muted" style="margin-top:4px;">Заметка: ${esc(a.note)}</div>` : ''}
+
+          <div class="flex items-center gap-15" style="margin-top:10px;">
+            <button type="button" data-action="arch-reorder" data-id="${esc(a.id)}" class="btn btn-xs btn-sky flex-1">🛒 Заказать снова</button>
+            <button type="button" data-action="arch-edit" data-id="${esc(a.id)}" class="btn btn-xs btn-outline">✎</button>
+            <button type="button" data-action="arch-del" data-id="${esc(a.id)}" class="btn btn-xs btn-rose-soft">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
   function renderStock() {
     const isHw = stockMode === 'hardware';
+    const isArch = stockMode === 'archive';
     const hwDefCount = getHwDeficits().length;
-    document.getElementById('stockTabFil').classList.toggle('active', !isHw);
+    document.getElementById('stockTabFil').classList.toggle('active', stockMode === 'filament');
     document.getElementById('stockTabHw').classList.toggle('active', isHw);
+    document.getElementById('stockTabArch').classList.toggle('active', isArch);
     document.getElementById('stockFilCount').textContent = `(${state.spools.length})`;
     document.getElementById('stockHwCount').textContent = `(${state.hardware.length})`;
+    document.getElementById('stockArchCount').textContent = `(${(state.archive || []).length})`;
     document.getElementById('stockHwLowDot').classList.toggle('hidden', hwDefCount === 0);
-    document.getElementById('addSpoolBtn').classList.toggle('hidden', isHw);
+    document.getElementById('addSpoolBtn').classList.toggle('hidden', stockMode !== 'filament');
     document.getElementById('addHwBtn').classList.toggle('hidden', !isHw);
-    document.getElementById('stockFilFilters').classList.toggle('hidden', isHw);
+    document.getElementById('stockFilFilters').classList.toggle('hidden', stockMode !== 'filament');
     document.getElementById('stockHwFilters').classList.toggle('hidden', !isHw);
+    document.getElementById('stockArchFilters').classList.toggle('hidden', !isArch);
     document.getElementById('stockSearch').placeholder = isHw
       ? 'Поиск фурнитуры, площадки, заметки...'
-      : 'Поиск цвета, бренда, ID, заметки...';
+      : (isArch ? 'Поиск бренда, цвета, отзыва в архиве...' : 'Поиск цвета, бренда, ID, заметки...');
 
     if (isHw) {
       renderHardwareStock();
+      return;
+    }
+    if (isArch) {
+      renderArchiveStock();
       return;
     }
 
@@ -2095,6 +2194,99 @@
     });
   }
 
+  function openArchiveSpoolModal(s, editArchiveItem = null) {
+    const isEdit = Boolean(editArchiveItem);
+    const src = editArchiveItem || s;
+    if (!src) return;
+    let selectedRating = Number(editArchiveItem?.rating) || 5;
+
+    openModal({
+      title: isEdit ? `Отзыв в архиве · ${esc(src.color)}` : `В архив · ${esc(src.id)} ${esc(src.color)}`,
+      bodyHtml: `
+        <form id="archiveSpoolForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="flex items-center gap-2" style="padding:10px; border-radius:12px; background:var(--surface-2);">
+            <div class="swatch-box ${isTransparent(src) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(src.hex)};"></div>
+            <div class="min-w-0">
+              <div class="text-sm font-bold truncate">${esc(src.color)} · ${esc(src.mat)} ${esc(src.finish)}</div>
+              <div class="text-11 text-muted truncate">${esc(src.brand)} · ${fmtNum(src.price)} ₸ (${((Number(src.price) || 0) / Math.max(100, Number(src.initial) || 1000)).toFixed(2)} ₸/г)</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="field-label">Оценка качества филамента</div>
+            <div class="rating-row" id="archRatingRow">
+              ${[1, 2, 3, 4, 5].map(n => `<button type="button" data-rate="${n}" class="rating-btn ${n === selectedRating ? 'active' : ''}">${n} ★</button>`).join('')}
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label" for="archReview">Отзыв по печати (намотка, сушка, адгезия)</label>
+            <textarea id="archReview" class="textarea" placeholder="Например: ровная намотка, отлично печатается, брать ещё">${esc(editArchiveItem?.review || '')}</textarea>
+          </div>
+          ${!isEdit ? `<div class="text-11 text-muted">Катушка уберётся со склада и сохранится в разделе «Склад → Архив» и на листе «Архив» в Google Таблице.</div>` : ''}
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="archiveSpoolForm" class="btn btn-brand flex-1">${isEdit ? 'Сохранить отзыв' : 'Перенести в архив'}</button>
+      `
+    });
+
+    document.querySelectorAll('#archRatingRow [data-rate]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedRating = Number(btn.dataset.rate) || 5;
+        document.querySelectorAll('#archRatingRow [data-rate]').forEach(b => {
+          b.classList.toggle('active', Number(b.dataset.rate) === selectedRating);
+        });
+      });
+    });
+
+    document.getElementById('archiveSpoolForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const review = document.getElementById('archReview').value.trim();
+      pushUndoSnapshot();
+      if (!Array.isArray(state.archive)) state.archive = [];
+
+      if (isEdit) {
+        editArchiveItem.rating = selectedRating;
+        editArchiveItem.review = review;
+        logAction('edit', `Обновлён отзыв в архиве: ${editArchiveItem.brand} ${editArchiveItem.color} (${selectedRating}★)`);
+        saveState();
+        closeModal();
+        renderActiveView();
+        showToast('Отзыв в архиве обновлён', true);
+        return;
+      }
+
+      const initial = Math.max(100, Number(s.initial) || 1000);
+      const price = Math.max(0, Number(s.price) || 0);
+      state.archive.unshift({
+        id: 'A-' + Date.now(),
+        origId: s.id,
+        mat: s.mat,
+        finish: s.finish,
+        color: s.color,
+        hex: safeHex(s.hex),
+        brand: s.brand,
+        initial,
+        price,
+        costPerGram: Number((price / initial).toFixed(2)),
+        flow: s.flow || '',
+        kFactor: s.kFactor || '',
+        note: s.note || '',
+        rating: selectedRating,
+        review,
+        archivedAt: todayIso()
+      });
+      state.spools = state.spools.filter(x => x.id !== s.id);
+      logAction('archive', `В архив: ${s.id} ${s.brand} ${s.color} (${selectedRating}★)`);
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(`${s.color} (${s.brand}) перенесена в архив`, true);
+    });
+  }
+
   function openSpoolFormModal(editId = null, cloneFrom = null) {
     const s = editId ? state.spools.find(x => x.id === editId) : null;
     const src = s || cloneFrom;
@@ -2179,12 +2371,13 @@
         </form>
       `,
       footHtml: `
-        ${s ? `<button id="sfDeleteBtn" type="button" class="btn btn-rose-soft">Удалить</button><button id="sfCloneBtn" type="button" class="btn btn-outline">Дубль</button>` : '<button type="button" data-close-modal class="btn btn-outline">Отмена</button>'}
+        ${s ? `<button id="sfDeleteBtn" type="button" class="btn btn-rose-soft" title="Удалить навсегда">✕</button><button id="sfArchiveBtn" type="button" class="btn btn-outline" title="Перенести в архив с оценкой бренда">📦 В архив</button><button id="sfCloneBtn" type="button" class="btn btn-outline">Дубль</button>` : '<button type="button" data-close-modal class="btn btn-outline">Отмена</button>'}
         <button type="submit" form="spoolForm" class="btn btn-brand flex-1">${s ? 'Сохранить' : 'Добавить'}</button>
       `
     });
 
     if (s) {
+      document.getElementById('sfArchiveBtn').addEventListener('click', () => openArchiveSpoolModal(s));
       document.getElementById('sfCloneBtn').addEventListener('click', () => openSpoolFormModal(null, s));
       document.getElementById('sfDeleteBtn').addEventListener('click', () => {
         openConfirmModal('Удалить катушку?', `Катушка ${s.id} (${s.color}) будет удалена со склада.`, 'Удалить', () => {
@@ -2545,15 +2738,30 @@
 
           <div id="tfFilFields" class="${kind === 'hardware' ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
             <div class="form-grid-3">
-              <select id="tfMat" class="select">
-                ${['PETG', 'PLA', 'TPU', 'ABS', 'ASA', 'PA'].map(m => `<option ${prefill?.mat === m ? 'selected' : ''}>${m}</option>`).join('')}
-              </select>
-              <input id="tfFinish" type="text" value="${esc(prefill?.finish || 'Базовый')}" placeholder="Фактура" class="input" />
-              <input id="tfHex" type="color" value="${safeHex(prefill?.hex, '#38bdf8')}" class="input" style="padding:3px;" />
+              <div>
+                <label class="field-label" for="tfMat">Материал</label>
+                <select id="tfMat" class="select">
+                  ${['PETG', 'PLA', 'TPU', 'ABS', 'ASA', 'PA'].map(m => `<option ${prefill?.mat === m ? 'selected' : ''}>${m}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="tfFinish">Фактура</label>
+                <input id="tfFinish" type="text" value="${esc(prefill?.finish || 'Базовый')}" placeholder="Базовый / Matte" class="input" />
+              </div>
+              <div>
+                <label class="field-label" for="tfHex">Цвет (палитра)</label>
+                <input id="tfHex" type="color" value="${safeHex(prefill?.hex, '#38bdf8')}" class="input" style="padding:3px;" />
+              </div>
             </div>
             <div class="form-grid-2">
-              <input id="tfColor" type="text" value="${esc(prefill?.color || '')}" placeholder="Цвет" class="input" />
-              <input id="tfBrand" type="text" value="${esc(prefill?.brand || 'Lan Bo Da Yin')}" placeholder="Бренд / Магазин" class="input" />
+              <div>
+                <label class="field-label" for="tfColor">Название цвета</label>
+                <input id="tfColor" type="text" value="${esc(prefill?.color || '')}" placeholder="Например, Чёрный" class="input" />
+              </div>
+              <div>
+                <label class="field-label" for="tfBrand">Бренд / Производитель</label>
+                <input id="tfBrand" type="text" value="${esc(prefill?.brand || 'Lan Bo Da Yin')}" placeholder="Бренд / Магазин" class="input" />
+              </div>
             </div>
           </div>
 
@@ -3186,6 +3394,13 @@
   document.getElementById('addHwBtn').addEventListener('click', () => openHardwareFormModal(null));
   document.getElementById('stockTabFil').addEventListener('click', () => { stockMode = 'filament'; renderStock(); });
   document.getElementById('stockTabHw').addEventListener('click', () => { stockMode = 'hardware'; renderStock(); });
+  document.getElementById('stockTabArch').addEventListener('click', () => { stockMode = 'archive'; renderStock(); });
+  document.querySelectorAll('.arch-mat-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      archFilterMat = btn.dataset.archMat;
+      renderStock();
+    });
+  });
   document.getElementById('hwFilterAll').addEventListener('click', () => { hwFilterLow = false; renderStock(); });
   document.getElementById('hwFilterLow').addEventListener('click', () => { hwFilterLow = true; renderStock(); });
   document.getElementById('ovAddSpoolBtn').addEventListener('click', () => openSpoolFormModal(null));
@@ -3345,6 +3560,35 @@
       showToast(`${h.name}: −${actual} шт. (ост. ${h.qty})`, true);
     } else if (action === 'hw-restock') openHwRestockModal(id);
     else if (action === 'hw-edit') openHardwareFormModal(id);
+    else if (action === 'arch-edit') {
+      const a = (state.archive || []).find(x => x.id === id);
+      if (a) openArchiveSpoolModal(null, a);
+    } else if (action === 'arch-reorder') {
+      const a = (state.archive || []).find(x => x.id === id);
+      if (a) {
+        openOrderToTransitModal({
+          kind: 'filament',
+          mat: a.mat,
+          finish: a.finish,
+          color: a.color,
+          hex: a.hex,
+          brand: a.brand,
+          qty: 1,
+          gramsPerRoll: a.initial || 1000,
+          price: a.price || 2200
+        });
+      }
+    } else if (action === 'arch-del') {
+      const a = (state.archive || []).find(x => x.id === id);
+      if (!a) return;
+      openConfirmModal('Удалить из архива?', `Запись «${a.brand} · ${a.color}» будет удалена из архива.`, 'Удалить', () => {
+        pushUndoSnapshot();
+        state.archive = (state.archive || []).filter(x => x.id !== id);
+        saveState();
+        renderActiveView();
+        showToast('Запись удалена из архива', true);
+      });
+    }
   });
 
   // Buy events (including platform chips)

@@ -171,6 +171,7 @@
             Фурнитура <span id="stockHwCount" class="text-11 text-muted tabular"></span>
             <span id="stockHwLowDot" class="status-dot dot-low hidden" title="Есть дефицит фурнитуры"></span>
           </button>
+          <button id="stockTabArch" type="button" class="seg-btn">Архив <span id="stockArchCount" class="text-11 text-muted tabular"></span></button>
         </div>
         <button id="addSpoolBtn" type="button" class="btn btn-sm btn-brand shrink-0">+ Катушка</button>
         <button id="addHwBtn" type="button" class="btn btn-sm btn-brand shrink-0 hidden">+ Фурнитура</button>
@@ -196,6 +197,13 @@
       <div id="stockHwFilters" class="chip-row no-scrollbar mb-2 hidden">
         <button id="hwFilterAll" type="button" class="chip active">Вся фурнитура</button>
         <button id="hwFilterLow" type="button" class="chip">Дефицит</button>
+      </div>
+
+      <div id="stockArchFilters" class="chip-row no-scrollbar mb-2 hidden">
+        <button type="button" data-arch-mat="ALL" class="chip arch-mat-chip active">Все</button>
+        <button type="button" data-arch-mat="PLA" class="chip arch-mat-chip">PLA</button>
+        <button type="button" data-arch-mat="PETG" class="chip arch-mat-chip">PETG</button>
+        <button type="button" data-arch-mat="TPU" class="chip arch-mat-chip">TPU</button>
       </div>
 
       <div id="stockList" class="cards-grid cols-3"></div>
