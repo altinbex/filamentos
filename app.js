@@ -1,4 +1,4 @@
-/* FilamentOS v5.2 — Spool Archive & Brand Comparison + Transit Form Labels (GitHub Pages + Google Sheets) */
+/* FilamentOS v5.6 — Full Sync Polish: Weigh Validation & History, Dismissed Deficits Sync, Sheets/CSV Stats, Cache Invalidation */
 (() => {
   'use strict';
 
@@ -72,7 +72,8 @@
         { hwId: 'H-01', name: 'LED-модуль MH001', qty: 1, price: 2500 }
       ],
       hours: 4.5,
-      hourRate: 150,
+      hourRate: 100,
+      amortRate: 100,
       scrapPct: 5,
       qty: 1,
       markup: 100
@@ -84,13 +85,15 @@
         filaments: [{ spoolId: 'F-01', grams: 110 }, { spoolId: 'F-06', grams: 45 }],
         hardware: [{ hwId: 'H-01', name: 'LED-модуль MH001', qty: 1, price: 2500 }],
         hours: 4.5,
-        hourRate: 150,
+        hourRate: 100,
+        amortRate: 100,
         scrapPct: 5,
         markup: 100
       }
     ],
     history: [],
-    archive: []
+    archive: [],
+    dismissedDeficits: []
   };
 
   // --- Utilities ---
@@ -165,7 +168,8 @@
   }
 
   function nextSpoolId() {
-    return nextSpoolIdFromList(state.spools);
+    const archivedIds = (state.archive || []).map(a => ({ id: a.origId || '' }));
+    return nextSpoolIdFromList([...state.spools, ...archivedIds]);
   }
 
   function nextHwIdFromList(list) {
@@ -187,6 +191,111 @@
     if (etaIso >= today) return 0;
     const ms = new Date(today + 'T00:00:00').getTime() - new Date(etaIso + 'T00:00:00').getTime();
     return Number.isFinite(ms) ? Math.max(1, Math.floor(ms / 86400000)) : 0;
+  }
+
+  function getDaysUntilEta(etaIso) {
+    if (!etaIso || !/^\d{4}-\d{2}-\d{2}$/.test(etaIso)) return null;
+    const today = todayIso();
+    const ms = new Date(etaIso + 'T00:00:00').getTime() - new Date(today + 'T00:00:00').getTime();
+    return Number.isFinite(ms) ? Math.round(ms / 86400000) : null;
+  }
+
+  function formatEtaCountdown(etaIso) {
+    const d = getDaysUntilEta(etaIso);
+    if (d === null) return '';
+    if (d > 0) return `через ${d} дн.`;
+    if (d === 0) return 'сегодня';
+    return `⚠ +${Math.abs(d)} дн.`;
+  }
+
+  function formatEtaShort(etaIso) {
+    const d = getDaysUntilEta(etaIso);
+    if (d === null) return '';
+    if (d > 0) return `${d} дн.`;
+    if (d === 0) return 'сегодня';
+    return `⚠+${Math.abs(d)}д`;
+  }
+
+  function recordSpoolConsumption(spool, grams, { incrementPrints = true } = {}) {
+    if (!spool) return;
+    const g = Math.max(0, Math.round(Number(grams) || 0));
+    const today = todayIso();
+    if (!spool.createdAt) spool.createdAt = spool.firstUsed || spool.lastUsed || today;
+    if (g > 0) {
+      const baseConsumed = Math.max(Number(spool.totalConsumed) || 0, 0);
+      spool.totalConsumed = baseConsumed + g;
+      if (incrementPrints) spool.printCount = (Number(spool.printCount) || 0) + 1;
+      if (!spool.firstUsed) spool.firstUsed = today;
+    }
+    spool.lastUsed = today;
+  }
+
+  function getSpoolStats(s) {
+    const initial = Math.max(100, Number(s.initial) || 1000);
+    const net = Math.max(0, Number(s.net) || 0);
+    const implied = Math.max(0, initial - net);
+    const consumed = Math.max(Number(s.totalConsumed) || 0, implied);
+    const prints = Math.max(0, Number(s.printCount) || 0);
+    const avgPrint = prints > 0 ? Math.round(consumed / prints) : 0;
+    const startIso = s.firstUsed || s.createdAt || s.lastUsed || '';
+    const endIso = s.archivedAt || todayIso();
+    let daysActive = 0;
+    if (startIso && /^\d{4}-\d{2}-\d{2}$/.test(startIso)) {
+      const ms = new Date(endIso + 'T00:00:00').getTime() - new Date(startIso + 'T00:00:00').getTime();
+      if (Number.isFinite(ms)) daysActive = Math.max(1, Math.floor(ms / 86400000) + 1);
+    }
+    const hasMinBase = daysActive >= 3;
+    const gramsPerDay = hasMinBase && consumed > 0 ? Number((consumed / daysActive).toFixed(1)) : 0;
+    const gramsPerWeek = gramsPerDay > 0 ? Math.round(gramsPerDay * 7) : 0;
+    const estDaysLeft = gramsPerDay > 0 && net > 0 ? Math.round(net / gramsPerDay) : null;
+    return { consumed, prints, avgPrint, startIso, daysActive, gramsPerDay, gramsPerWeek, estDaysLeft };
+  }
+
+  function suggestFilamentPrice(mat, finish, brand) {
+    const nMat = normPart(mat);
+    const nFin = normPart(finish || 'Базовый');
+    const nBrand = normPart(brand);
+    const ignoreBrand = !nBrand || nBrand === 'склад' || nBrand === 'без бренда';
+
+    const pool = [];
+    (state.spools || []).forEach(s => {
+      if ((Number(s.price) || 0) > 0) pool.push({ mat: s.mat, finish: s.finish, brand: s.brand, price: Number(s.price), src: 'Склад' });
+    });
+    (state.transit || []).forEach(t => {
+      if (t.kind !== 'hardware' && (Number(t.price) || 0) > 0) pool.push({ mat: t.mat, finish: t.finish, brand: t.brand, price: Number(t.price), src: 'В пути' });
+    });
+    (state.archive || []).forEach(a => {
+      if ((Number(a.price) || 0) > 0) pool.push({ mat: a.mat, finish: a.finish, brand: a.brand, price: Number(a.price), src: 'Архив' });
+    });
+    (state.toBuy || []).forEach(b => {
+      if (b.kind !== 'hardware' && (Number(b.price) || 0) > 0) pool.push({ mat: b.mat, finish: b.finish, brand: b.brand, price: Number(b.price), src: 'Корзина' });
+    });
+
+    if (!ignoreBrand) {
+      const exact = pool.find(p => normPart(p.brand) === nBrand && normPart(p.mat) === nMat && normPart(p.finish || 'Базовый') === nFin);
+      if (exact) return { price: exact.price, reason: `${exact.brand} · ${exact.mat} ${exact.finish}` };
+      const byBrandMat = pool.find(p => normPart(p.brand) === nBrand && normPart(p.mat) === nMat);
+      if (byBrandMat) return { price: byBrandMat.price, reason: `${byBrandMat.brand} · ${byBrandMat.mat}` };
+    }
+    const byMatFin = pool.find(p => normPart(p.mat) === nMat && normPart(p.finish || 'Базовый') === nFin);
+    if (byMatFin) return { price: byMatFin.price, reason: `${byMatFin.mat} ${byMatFin.finish}` };
+    const byMat = pool.find(p => normPart(p.mat) === nMat);
+    if (byMat) return { price: byMat.price, reason: `${byMat.mat}` };
+    return { price: 2200, reason: '' };
+  }
+
+  function matGroupOrder(mat) {
+    const m = String(mat || '').toUpperCase();
+    if (m === 'PLA') return 0;
+    if (m === 'PETG') return 1;
+    if (m === 'TPU') return 2;
+    return 3;
+  }
+
+  function matGroupName(mat) {
+    const m = String(mat || '').toUpperCase();
+    if (m === 'PLA' || m === 'PETG' || m === 'TPU') return m;
+    return 'Другие';
   }
 
   function sanitizeState(raw) {
@@ -222,6 +331,10 @@
         note: String(s.note || '').trim(),
         lastDried: String(s.lastDried || '').trim(),
         lastUsed: String(s.lastUsed || '').trim(),
+        createdAt: String(s.createdAt || '').trim(),
+        firstUsed: String(s.firstUsed || '').trim(),
+        totalConsumed: Math.max(0, Number(s.totalConsumed) || Math.max(0, initial - net)),
+        printCount: Math.max(0, Math.round(Number(s.printCount) || 0)),
         flow: String(s.flow || '').trim(),
         kFactor: String(s.kFactor || '').trim()
       });
@@ -300,6 +413,7 @@
     calc.scrapPct = Number.isFinite(rawScrap) ? Math.max(0, Math.min(90, rawScrap)) : 5;
     calc.hours = Math.max(0, Number(calc.hours) || 0);
     calc.hourRate = Math.max(0, Number(calc.hourRate) || 0);
+    calc.amortRate = Number.isFinite(Number(calc.amortRate)) ? Math.max(0, Number(calc.amortRate)) : 100;
     calc.qty = Math.max(1, Math.round(Number(calc.qty) || 1));
     calc.markup = Math.max(0, Number(calc.markup) || 0);
     calc.filaments = Array.isArray(calc.filaments) && calc.filaments.length
@@ -340,7 +454,8 @@
                 }))
               : [],
             hours: Math.max(0, Number(p.hours) || 0),
-            hourRate: Number.isFinite(Number(p.hourRate)) ? Math.max(0, Number(p.hourRate)) : 150,
+            hourRate: Number.isFinite(Number(p.hourRate)) ? Math.max(0, Number(p.hourRate)) : 100,
+            amortRate: Number.isFinite(Number(p.amortRate)) ? Math.max(0, Number(p.amortRate)) : 100,
             scrapPct: Number.isFinite(pScrap) ? Math.max(0, Math.min(90, pScrap)) : 5,
             markup: Number.isFinite(Number(p.markup)) ? Math.max(0, Number(p.markup)) : 100
           };
@@ -384,7 +499,14 @@
             note: String(a.note || '').trim(),
             rating,
             review: String(a.review || '').trim(),
-            archivedAt: String(a.archivedAt || todayIso()).trim()
+            archivedAt: String(a.archivedAt || todayIso()).trim(),
+            totalConsumed: Math.max(0, Number(a.totalConsumed) || initial),
+            printCount: Math.max(0, Math.round(Number(a.printCount) || 0)),
+            daysUsed: Math.max(0, Math.round(Number(a.daysUsed) || 0)),
+            avgPerDay: Math.max(0, Number(a.avgPerDay) || 0),
+            avgPerPrint: Math.max(0, Math.round(Number(a.avgPerPrint) || 0)),
+            firstUsed: String(a.firstUsed || '').trim(),
+            lastUsed: String(a.lastUsed || '').trim()
           };
         })
       : [];
@@ -399,7 +521,10 @@
       calc,
       presets,
       history,
-      archive
+      archive,
+      dismissedDeficits: Array.isArray(raw.dismissedDeficits)
+        ? Array.from(new Set(raw.dismissedDeficits.map(x => String(x || '').trim()).filter(Boolean)))
+        : []
     };
   }
 
@@ -480,16 +605,30 @@
     } catch (e) {}
   }
 
-  const VALID_OV_SORTS = new Set(['default', 'deficit', 'net-asc', 'net-desc', 'alpha', 'stale']);
+  const VALID_OV_SORTS = new Set(['default', 'net-asc', 'net-desc', 'alpha', 'stale']);
   function loadUiPrefs() {
     try {
       const raw = JSON.parse(localStorage.getItem(UI_PREFS_KEY) || '{}');
+      const ovSort = raw.overviewSort === 'deficit' ? 'net-asc' : raw.overviewSort;
       return {
         overviewMode: raw.overviewMode === 'table' ? 'table' : 'grid',
-        overviewSort: VALID_OV_SORTS.has(raw.overviewSort) ? raw.overviewSort : 'default'
+        overviewSort: VALID_OV_SORTS.has(ovSort) ? ovSort : 'default',
+        stockSortFil: String(raw.stockSortFil || 'default'),
+        stockSortHw: String(raw.stockSortHw || 'default'),
+        stockSortArch: String(raw.stockSortArch || 'date-desc'),
+        transitSort: String(raw.transitSort || 'eta-asc'),
+        deliveryLeadDays: Number(raw.deliveryLeadDays) === 30 ? 30 : 21
       };
     } catch (e) {
-      return { overviewMode: 'grid', overviewSort: 'default' };
+      return {
+        overviewMode: 'grid',
+        overviewSort: 'default',
+        stockSortFil: 'default',
+        stockSortHw: 'default',
+        stockSortArch: 'date-desc',
+        transitSort: 'eta-asc',
+        deliveryLeadDays: 21
+      };
     }
   }
 
@@ -518,6 +657,10 @@
   let stockFilterMat = 'ALL';
   let hwFilterLow = false;
   let archFilterMat = 'ALL';
+  let transitFilterMat = 'ALL';
+  let ovTransitExpanded = false;
+  let analyticsCacheSig = '';
+  let analyticsCacheVal = null;
   let stockFilterMin300 = false;
   let stockFilterLow = false;
   let stockFilterStale = false;
@@ -549,7 +692,7 @@
     syncDebounceTimer = setTimeout(() => {
       syncDebounceTimer = null;
       pushToCloud({ silent: true, force: false });
-    }, 900);
+    }, 500);
   }
 
   function canonicalStateJson(st) {
@@ -716,6 +859,7 @@
       }
       if (!silent || remoteTs > lastSyncedUpdatedAt || !isDirty) {
         state = sanitizeState(data.state);
+        analyticsCacheSig = '';
         state.updatedAt = remoteTs || Date.now();
         setLastSyncedTs(state.updatedAt);
         isDirty = false;
@@ -795,7 +939,11 @@
       saveCloudCfg();
       syncStatus = 'synced';
       updateOnlineStatus();
-      if (!silent) showToast('Сохранено в Google Таблицу');
+      if (data.mirrorSynced === false) {
+        showToast('База сохранена, но зеркальные листы Таблицы не обновились');
+      } else if (!silent) {
+        showToast('Сохранено в Google Таблицу');
+      }
       return true;
     } catch (err) {
       syncStatus = 'error';
@@ -833,6 +981,7 @@
       if (conflictData.serverState) {
         pushUndoSnapshot();
         state = sanitizeState(conflictData.serverState);
+        analyticsCacheSig = '';
         state.updatedAt = Number(conflictData.serverUpdatedAt) || Date.now();
         setLastSyncedTs(state.updatedAt);
         isDirty = false;
@@ -1023,7 +1172,7 @@
       const totalTransit = stats.groupTransit.get(k) || 0;
       const minNeed = stats.groupMin.get(k) || s.min;
       if (totalAvail < minNeed && (totalAvail + totalTransit) < minNeed) {
-        groups.push({ rep: s, totalNet, totalRes, totalAvail, minNeed });
+        groups.push({ key: k, rep: s, totalNet, totalRes, totalAvail, minNeed });
       }
     });
     return groups;
@@ -1093,7 +1242,10 @@
     const transitHwQty = state.transit.filter(x => x.kind === 'hardware').reduce((s, x) => s + (Number(x.qty) || 0), 0);
     const transitVal = state.transit.reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 1), 0);
     const overdueCount = state.transit.filter(t => getOverdueDays(t.eta) > 0).length;
-    const deficitCount = getDeficitGroups().length + getHwDeficits().length;
+    const dismissedSet = new Set(state.dismissedDeficits || []);
+    const activeFilDeficits = getDeficitGroups().filter(g => !dismissedSet.has(g.key)).length;
+    const activeHwDeficits = getHwDeficits().filter(h => !dismissedSet.has('hw:' + h.id)).length;
+    const deficitCount = activeFilDeficits + activeHwDeficits;
     const buyCount = deficitCount + state.toBuy.length;
     const buyBudget = state.toBuy.reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 1), 0);
 
@@ -1122,6 +1274,141 @@
       el.textContent = state.transit.length;
       el.classList.toggle('hidden', state.transit.length === 0);
     });
+  }
+
+  function clearDismissedDeficit(key) {
+    if (!key || !Array.isArray(state.dismissedDeficits) || !state.dismissedDeficits.length) return;
+    if (state.dismissedDeficits.includes(key)) {
+      state.dismissedDeficits = state.dismissedDeficits.filter(x => x !== key);
+    }
+  }
+
+  function computeConsumptionAnalytics() {
+    const leadDaysPref = Number(uiPrefs.deliveryLeadDays) === 30 ? 30 : 21;
+    const sig = `${state.updatedAt || 0}|${leadDaysPref}|${(state.spools || []).length}|${(state.archive || []).length}|${(state.transit || []).length}`;
+    if (analyticsCacheVal && analyticsCacheSig === sig) {
+      return analyticsCacheVal;
+    }
+    const matTotals = new Map();
+    const groupMap = new Map();
+    let totalConsumed = 0;
+    let totalCost = 0;
+    let totalPrints = 0;
+
+    function addEntry(item, isArchived) {
+      const st = getSpoolStats(item);
+      const consumed = isArchived ? Math.max(Number(item.totalConsumed) || 0, Number(item.initial) || 1000) : st.consumed;
+      const prints = st.prints;
+      const cpg = (Number(item.price) || 0) / Math.max(100, Number(item.initial) || 1000);
+      totalConsumed += consumed;
+      totalCost += consumed * cpg;
+      totalPrints += prints;
+
+      const mName = matGroupName(item.mat);
+      matTotals.set(mName, (matTotals.get(mName) || 0) + consumed);
+
+      const key = normKey(item.mat, item.finish, item.color);
+      if (!groupMap.has(key)) {
+        groupMap.set(key, {
+          key,
+          mat: item.mat,
+          finish: item.finish,
+          color: item.color,
+          hex: safeHex(item.hex),
+          brand: item.brand || '',
+          totalConsumed: 0,
+          totalDays: 0,
+          totalPrints: 0,
+          currentNet: 0,
+          currentAvail: 0,
+          transitGrams: 0,
+          spoolsCount: 0,
+          archivedCount: 0,
+          minNeed: 250
+        });
+      }
+      const g = groupMap.get(key);
+      g.totalConsumed += consumed;
+      g.totalPrints += prints;
+      if (st.daysActive > 0 && consumed > 0) g.totalDays += st.daysActive;
+      if (isArchived) {
+        g.archivedCount += 1;
+      } else {
+        g.spoolsCount += 1;
+        g.currentNet += Number(item.net) || 0;
+        g.currentAvail += spoolAvail(item);
+        g.minNeed = Math.max(g.minNeed, Number(item.min) || 0);
+        if (item.brand && item.brand !== 'Склад') g.brand = item.brand;
+      }
+    }
+
+    (state.spools || []).forEach(s => addEntry(s, false));
+    (state.archive || []).forEach(a => addEntry(a, true));
+
+    (state.transit || []).forEach(t => {
+      if (t.kind === 'hardware') return;
+      const k = normKey(t.mat, t.finish, t.color);
+      if (groupMap.has(k)) {
+        groupMap.get(k).transitGrams += (Number(t.qty) || 1) * (Number(t.gramsPerRoll) || 1000);
+      }
+    });
+
+    const leadDays = Number(uiPrefs.deliveryLeadDays) === 30 ? 30 : 21;
+    const groups = Array.from(groupMap.values()).map(g => {
+      const hasMinBase = g.totalDays >= 3;
+      const gramsPerDay = hasMinBase && g.totalConsumed > 0
+        ? Number((g.totalConsumed / g.totalDays).toFixed(1))
+        : 0;
+      const gramsPerWeek = Math.round(gramsPerDay * 7);
+      const effectiveStock = Math.max(0, g.currentAvail) + g.transitGrams;
+      const estDaysLeft = gramsPerDay > 0 ? Math.round(effectiveStock / gramsPerDay) : null;
+      const priceInfo = suggestFilamentPrice(g.mat, g.finish, g.brand);
+      return {
+        ...g,
+        hasMinBase,
+        gramsPerDay,
+        gramsPerWeek,
+        effectiveStock,
+        estDaysLeft,
+        suggestedPrice: priceInfo.price,
+        priceReason: priceInfo.reason
+      };
+    });
+
+    const topGroups = [...groups]
+      .filter(g => g.totalConsumed > 0)
+      .sort((a, b) => b.totalConsumed - a.totalConsumed);
+
+    const totalGramsPerDay = groups.reduce((acc, g) => acc + g.gramsPerDay, 0);
+    const totalGramsPerWeek = Math.round(totalGramsPerDay * 7);
+
+    const recommendations = groups
+      .filter(g => g.hasMinBase && g.totalConsumed >= 100 && (
+        (g.estDaysLeft !== null && g.estDaysLeft <= leadDays) ||
+        (g.gramsPerDay > 0 && g.effectiveStock < Math.max(400, g.minNeed * 1.4))
+      ))
+      .sort((a, b) => (a.estDaysLeft ?? 999) - (b.estDaysLeft ?? 999));
+
+    const matBreakdown = Array.from(matTotals.entries())
+      .map(([mat, grams]) => ({
+        mat,
+        grams,
+        pct: totalConsumed > 0 ? Math.round((grams / totalConsumed) * 100) : 0
+      }))
+      .sort((a, b) => b.grams - a.grams);
+
+    analyticsCacheSig = sig;
+    analyticsCacheVal = {
+      totalConsumed,
+      totalCost,
+      totalPrints,
+      totalGramsPerWeek,
+      matBreakdown,
+      leadDays,
+      topGroups,
+      recommendations
+    };
+    return analyticsCacheVal;
   }
 
   function renderOverview() {
@@ -1160,28 +1447,22 @@
       return true;
     });
 
-    if (sortMode !== 'default') {
-      list.sort((a, b) => {
-        if (sortMode === 'deficit') {
-          const aLow = getSpoolStatus(a, stats).code === 'low' ? 0 : 1;
-          const bLow = getSpoolStatus(b, stats).code === 'low' ? 0 : 1;
-          if (aLow !== bLow) return aLow - bLow;
-          return (Number(a.net) || 0) - (Number(b.net) || 0);
-        }
+    const sortSpools = arr => {
+      if (sortMode === 'default') return arr;
+      return [...arr].sort((a, b) => {
         if (sortMode === 'net-asc') return (Number(a.net) || 0) - (Number(b.net) || 0);
         if (sortMode === 'net-desc') return (Number(b.net) || 0) - (Number(a.net) || 0);
         if (sortMode === 'alpha') return String(a.color || '').localeCompare(String(b.color || ''), 'ru');
-        if (sortMode === 'stale') return daysSince(b.lastUsed) - daysSince(a.lastUsed);
+        if (sortMode === 'stale') return (daysSince(b.lastUsed) ?? -1) - (daysSince(a.lastUsed) ?? -1);
         return 0;
       });
-    }
+    };
 
     const container = document.getElementById('overviewContainer');
 
     if (!list.length) {
       container.innerHTML = `<div class="empty-state">${ovFilterLow ? 'Дефицита нет — все позиции в норме' : 'Катушки не найдены по текущему фильтру'}</div>`;
     } else if (mode === 'grid') {
-      // Group identical spools (Material + Finish + Color) into a single color tile
       const groupMap = new Map();
       list.forEach(s => {
         const key = normKey(s.mat, s.finish, s.color);
@@ -1208,141 +1489,283 @@
         if (d !== null && d > g.maxStaleDays) g.maxStaleDays = d;
       });
 
-      const groups = Array.from(groupMap.values());
-      if (sortMode !== 'default') {
-        groups.sort((a, b) => {
-          if (sortMode === 'deficit') {
-            const aCrit = a.totalNet < 250 ? 0 : (a.totalNet < 500 || a.isLow ? 1 : 2);
-            const bCrit = b.totalNet < 250 ? 0 : (b.totalNet < 500 || b.isLow ? 1 : 2);
-            if (aCrit !== bCrit) return aCrit - bCrit;
-            return a.totalNet - b.totalNet;
-          }
+      const sortTileGroups = arr => {
+        if (sortMode === 'default') return arr;
+        return [...arr].sort((a, b) => {
           if (sortMode === 'net-asc') return a.totalNet - b.totalNet;
           if (sortMode === 'net-desc') return b.totalNet - a.totalNet;
           if (sortMode === 'alpha') return String(a.color || '').localeCompare(String(b.color || ''), 'ru');
           if (sortMode === 'stale') return b.maxStaleDays - a.maxStaleDays;
           return 0;
         });
+      };
+
+      const renderTileHtml = g => {
+        const sf = shortFinish(g.finish);
+        const matLabel = sf ? `${g.mat} ${sf}` : g.mat;
+        const hex = safeHex(g.hex);
+        const isTrans = isTransparent(g);
+        let ringClass = 'tile-ring-neutral';
+        if (g.totalNet > 1000) ringClass = 'tile-ring-green';
+        else if (g.totalNet < 250) ringClass = 'tile-ring-red';
+        else if (g.totalNet < 500) ringClass = 'tile-ring-amber';
+
+        const countBadge = g.spools.length > 1
+          ? `<span class="tile-pill-count" title="Катушек: ${g.spools.length}">×${g.spools.length}</span>`
+          : '';
+        const resBadge = g.totalReserved > 0
+          ? `<span class="tile-pill-res" title="В резерве: ${fmtNum(g.totalReserved)} г">Р</span>`
+          : '';
+        const repSt = getSpoolStatus(g.spools[0], stats);
+        const titleText = `${g.color} · ${matLabel} · ${fmtNum(g.totalNet)} г${g.spools.length > 1 ? ` (${g.spools.length} катуш.)` : ''} · ${repSt.label}`;
+        const dataAttr = g.spools.length === 1
+          ? `data-ov-spool="${esc(g.spools[0].id)}"`
+          : `data-ov-group="${esc(g.key)}"`;
+
+        return `
+          <button type="button" ${dataAttr} class="spool-tile spool-tile-solid ${ringClass}" title="${esc(titleText)}" aria-label="${esc(titleText)}">
+            <div class="tile-solid-inner ${isTrans ? 'is-transparent-solid' : ''}" style="background-color:${hex};">
+              <div class="tile-solid-top">
+                <span class="tile-pill-mat">${esc(matLabel)}</span>
+                ${(countBadge || resBadge) ? `<span class="tile-solid-badges">${resBadge}${countBadge}</span>` : ''}
+              </div>
+              <div class="tile-solid-bottom">
+                <span class="tile-pill-weight">${fmtNum(g.totalNet)}г</span>
+              </div>
+            </div>
+          </button>
+        `;
+      };
+
+      const allGroups = Array.from(groupMap.values());
+      if (ovFilterMat === 'ALL') {
+        const byMat = new Map();
+        allGroups.forEach(g => {
+          const m = matGroupName(g.mat);
+          if (!byMat.has(m)) byMat.set(m, []);
+          byMat.get(m).push(g);
+        });
+        const orderedMats = Array.from(byMat.keys()).sort((a, b) => matGroupOrder(a) - matGroupOrder(b));
+        container.innerHTML = orderedMats.map(m => {
+          const items = sortTileGroups(byMat.get(m));
+          const sumKg = (items.reduce((acc, x) => acc + x.totalNet, 0) / 1000).toFixed(1);
+          const spoolCnt = items.reduce((acc, x) => acc + x.spools.length, 0);
+          return `
+            <div class="ov-group-section">
+              <div class="ov-group-head">
+                <span class="ov-group-title"><span class="badge ${matBadgeClass(m)}">${esc(m)}</span></span>
+                <span class="ov-group-meta">${spoolCnt} шт. · ${sumKg} кг</span>
+              </div>
+              <div class="ov-grid">${items.map(renderTileHtml).join('')}</div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        const items = sortTileGroups(allGroups);
+        container.innerHTML = `<div class="ov-grid">${items.map(renderTileHtml).join('')}</div>`;
       }
-
-      container.innerHTML = `
-        <div class="ov-grid">
-          ${groups.map(g => {
-            const sf = shortFinish(g.finish);
-            const matLabel = sf ? `${g.mat} ${sf}` : g.mat;
-            const hex = safeHex(g.hex);
-            const isTrans = isTransparent(g);
-            let ringClass = 'tile-ring-neutral';
-            if (g.totalNet > 1000) ringClass = 'tile-ring-green';
-            else if (g.totalNet < 250) ringClass = 'tile-ring-red';
-            else if (g.totalNet < 500) ringClass = 'tile-ring-amber';
-
-            const countBadge = g.spools.length > 1
-              ? `<span class="tile-pill-count" title="Катушек: ${g.spools.length}">×${g.spools.length}</span>`
-              : '';
-            const resBadge = g.totalReserved > 0
-              ? `<span class="tile-pill-res" title="В резерве: ${fmtNum(g.totalReserved)} г">Р</span>`
-              : '';
-            const titleText = `${g.color} · ${matLabel} · ${fmtNum(g.totalNet)} г${g.spools.length > 1 ? ` (${g.spools.length} катуш.)` : ''}`;
-            const dataAttr = g.spools.length === 1
-              ? `data-ov-spool="${esc(g.spools[0].id)}"`
-              : `data-ov-group="${esc(g.key)}"`;
-
-            return `
-              <button type="button" ${dataAttr} class="spool-tile spool-tile-solid ${ringClass}" title="${esc(titleText)}" aria-label="${esc(titleText)}">
-                <div class="tile-solid-inner ${isTrans ? 'is-transparent-solid' : ''}" style="background-color:${hex};">
-                  <div class="tile-solid-top">
-                    <span class="tile-pill-mat">${esc(matLabel)}</span>
-                    ${(countBadge || resBadge) ? `<span class="tile-solid-badges">${resBadge}${countBadge}</span>` : ''}
-                  </div>
-                  <div class="tile-solid-bottom">
-                    <span class="tile-pill-weight">${fmtNum(g.totalNet)}г</span>
-                  </div>
-                </div>
-              </button>
-            `;
-          }).join('')}
-        </div>
-      `;
     } else {
-      container.innerHTML = `
-        <div class="table-card">
-          <table class="ov-table">
-            <thead>
-              <tr>
-                <th>Цвет</th>
-                <th>Тип</th>
-                <th class="hide-sm">Бренд</th>
-                <th class="text-right">Нетто</th>
-                <th class="text-right">Действия</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${list.map(s => {
-                const st = getSpoolStatus(s, stats);
-                return `
-                  <tr>
-                    <td style="max-width:140px;">
-                      <button type="button" data-ov-spool="${esc(s.id)}" class="flex items-center gap-15 min-w-0" style="width:100%; text-align:left;">
-                        <span class="color-dot ${isTransparent(s) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(s.hex)};"></span>
-                        <span class="font-bold truncate">${esc(s.color)}</span>
-                        <span class="status-dot ${st.dot}" title="${esc(st.label)}"></span>
-                      </button>
-                    </td>
-                    <td style="white-space:nowrap;">
-                      <span class="badge ${matBadgeClass(s.mat)}">${esc(s.mat)}</span>
-                      ${s.reserved > 0 ? `<span class="badge badge-reserve">Р:${fmtNum(s.reserved)}</span>` : ''}
-                    </td>
-                    <td class="hide-sm text-muted truncate" style="max-width:130px;">${esc(s.brand)}</td>
-                    <td class="text-right font-bold tabular" style="white-space:nowrap;">${fmtNum(s.net)} г</td>
-                    <td class="text-right" style="white-space:nowrap;">
-                      <div class="flex items-center gap-15" style="justify-content:flex-end;">
-                        <button type="button" data-ov-action="deduct" data-id="${esc(s.id)}" class="table-act" title="Списать">−г</button>
-                        <button type="button" data-ov-action="weigh" data-id="${esc(s.id)}" class="table-act weigh" title="Взвесить">⚖</button>
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-      `;
+      const renderTableRows = items => items.map(s => {
+        const st = getSpoolStatus(s, stats);
+        return `
+          <tr>
+            <td style="max-width:140px;">
+              <button type="button" data-ov-spool="${esc(s.id)}" class="flex items-center gap-15 min-w-0" style="width:100%; text-align:left;">
+                <span class="color-dot ${isTransparent(s) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(s.hex)};"></span>
+                <span class="font-bold truncate">${esc(s.color)}</span>
+                <span class="status-dot ${st.dot}" title="${esc(st.label)}"></span>
+              </button>
+            </td>
+            <td style="white-space:nowrap;">
+              <span class="badge ${matBadgeClass(s.mat)}">${esc(s.mat)}</span>
+              ${s.reserved > 0 ? `<span class="badge badge-reserve">Р:${fmtNum(s.reserved)}</span>` : ''}
+            </td>
+            <td class="hide-sm text-muted truncate" style="max-width:130px;">${esc(s.brand)}</td>
+            <td class="text-right font-bold tabular" style="white-space:nowrap;">${fmtNum(s.net)} г</td>
+            <td class="text-right" style="white-space:nowrap;">
+              <div class="flex items-center gap-15" style="justify-content:flex-end;">
+                <button type="button" data-ov-action="deduct" data-id="${esc(s.id)}" class="table-act" title="Списать">−г</button>
+                <button type="button" data-ov-action="weigh" data-id="${esc(s.id)}" class="table-act weigh" title="Взвесить">⚖</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      if (ovFilterMat === 'ALL') {
+        const byMat = new Map();
+        list.forEach(s => {
+          const m = matGroupName(s.mat);
+          if (!byMat.has(m)) byMat.set(m, []);
+          byMat.get(m).push(s);
+        });
+        const orderedMats = Array.from(byMat.keys()).sort((a, b) => matGroupOrder(a) - matGroupOrder(b));
+        container.innerHTML = orderedMats.map(m => {
+          const items = sortSpools(byMat.get(m));
+          const sumKg = (items.reduce((acc, x) => acc + (Number(x.net) || 0), 0) / 1000).toFixed(1);
+          return `
+            <div class="ov-group-section">
+              <div class="ov-group-head">
+                <span class="ov-group-title"><span class="badge ${matBadgeClass(m)}">${esc(m)}</span></span>
+                <span class="ov-group-meta">${items.length} шт. · ${sumKg} кг</span>
+              </div>
+              <div class="table-card">
+                <table class="ov-table">
+                  <thead>
+                    <tr>
+                      <th>Цвет</th>
+                      <th>Тип</th>
+                      <th class="hide-sm">Бренд</th>
+                      <th class="text-right">Нетто</th>
+                      <th class="text-right">Действия</th>
+                    </tr>
+                  </thead>
+                  <tbody>${renderTableRows(items)}</tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        const sortedList = sortSpools(list);
+        container.innerHTML = `
+          <div class="table-card">
+            <table class="ov-table">
+              <thead>
+                <tr>
+                  <th>Цвет</th>
+                  <th>Тип</th>
+                  <th class="hide-sm">Бренд</th>
+                  <th class="text-right">Нетто</th>
+                  <th class="text-right">Действия</th>
+                </tr>
+              </thead>
+              <tbody>${renderTableRows(sortedList)}</tbody>
+            </table>
+          </div>
+        `;
+      }
     }
 
-    // Compact "В пути" strip right on the first screen
+    // Overview Transit Strip: filtered by ovFilterMat & grouped by material + ETA countdown
     const transitStrip = document.getElementById('overviewTransitStrip');
-    if (!state.transit.length) {
+    const filteredTransit = state.transit.filter(t => {
+      if (ovFilterMat === 'ALL') return true;
+      return t.kind !== 'hardware' && t.mat === ovFilterMat;
+    });
+
+    if (!filteredTransit.length) {
       transitStrip.classList.add('hidden');
       transitStrip.innerHTML = '';
     } else {
       transitStrip.classList.remove('hidden');
-      const pills = state.transit.map(t => {
+      const renderTransitPill = t => {
         const late = getOverdueDays(t.eta);
-        const lateTag = late > 0 ? ` · ⚠+${late}д` : '';
+        const etaShort = formatEtaShort(t.eta);
+        const etaBadge = etaShort ? `<span class="ov-transit-eta">${esc(etaShort)}</span>` : '';
         if (t.kind === 'hardware') {
           return `
             <button type="button" data-ov-receive="${esc(t.id)}" class="ov-transit-pill ${late > 0 ? 'is-late' : ''}" title="Нажмите для приёмки фурнитуры">
               <span>🔩</span>
-              <span class="truncate">${esc(t.name)} ×${t.qty} шт.${lateTag}</span>
+              <span class="truncate">${esc(t.name)} ×${t.qty} шт.</span>
+              ${etaBadge}
             </button>
           `;
         }
         return `
           <button type="button" data-ov-receive="${esc(t.id)}" class="ov-transit-pill ${late > 0 ? 'is-late' : ''}" title="Нажмите для приёмки">
-            <span class="color-dot" style="background-color:${safeHex(t.hex, '#38bdf8')};"></span>
-            <span class="truncate">${esc(t.mat)} ${esc(t.color)} ×${t.qty} (${((t.qty * t.gramsPerRoll) / 1000).toFixed(1)}кг)${lateTag}</span>
+            <span class="color-dot ${isTransparent(t) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(t.hex, '#38bdf8')};"></span>
+            <span class="truncate">${esc(t.color)} ×${t.qty} (${((t.qty * t.gramsPerRoll) / 1000).toFixed(1)}кг)</span>
+            ${etaBadge}
           </button>
         `;
-      }).join('');
+      };
+
+      const MAX_VISIBLE_TRANSIT = 6;
+      const hasOverflow = filteredTransit.length > MAX_VISIBLE_TRANSIT;
+      const visibleTransit = (!hasOverflow || ovTransitExpanded)
+        ? filteredTransit
+        : filteredTransit.slice(0, MAX_VISIBLE_TRANSIT);
+      const hiddenCount = filteredTransit.length - visibleTransit.length;
+
+      let bodyHtml = '';
+      if (ovFilterMat === 'ALL') {
+        const trGroups = new Map();
+        visibleTransit.forEach(t => {
+          const gKey = t.kind === 'hardware' ? 'Фурнитура' : matGroupName(t.mat);
+          if (!trGroups.has(gKey)) trGroups.set(gKey, []);
+          trGroups.get(gKey).push(t);
+        });
+        const orderKey = k => (k === 'Фурнитура' ? 10 : matGroupOrder(k));
+        const sortedKeys = Array.from(trGroups.keys()).sort((a, b) => orderKey(a) - orderKey(b));
+        bodyHtml = sortedKeys.map(k => `
+          <div class="ov-transit-group">
+            <div class="ov-transit-group-label">${esc(k)}</div>
+            <div class="ov-transit-pills">${trGroups.get(k).map(renderTransitPill).join('')}</div>
+          </div>
+        `).join('');
+      } else {
+        bodyHtml = `<div class="ov-transit-pills">${visibleTransit.map(renderTransitPill).join('')}</div>`;
+      }
+
+      const spoilerBtnHtml = hasOverflow
+        ? `<button type="button" data-ov-transit-toggle="1" class="btn btn-xs btn-outline ov-transit-more-btn">${ovTransitExpanded ? 'Свернуть' : `Показать ещё (+${hiddenCount})`}</button>`
+        : '';
+
       transitStrip.innerHTML = `
         <div class="ov-transit-head">
-          <span>В пути (${state.transit.length})</span>
+          <span>В пути${ovFilterMat !== 'ALL' ? ' · ' + esc(ovFilterMat) : ''} (${filteredTransit.length})</span>
           <button type="button" data-jump-tab="transit" style="color:var(--sky); font-size:10.5px; font-weight:700;">Все заказы →</button>
         </div>
-        <div class="ov-transit-pills">${pills}</div>
+        ${bodyHtml}
+        ${spoilerBtnHtml}
       `;
     }
+  }
+
+  function syncStockSortOptions() {
+    const sel = document.getElementById('stockSortSelect');
+    if (!sel) return;
+    let opts = [];
+    let current = 'default';
+    if (stockMode === 'filament') {
+      opts = [
+        ['default', '↕ Порядок'],
+        ['net-asc', '↕ Остаток ↑'],
+        ['net-desc', '↕ Остаток ↓'],
+        ['price-asc', '↕ Цена ↑'],
+        ['price-desc', '↕ Цена ↓'],
+        ['alpha', '↕ А–Я'],
+        ['stale', '↕ Давно не брали']
+      ];
+      current = uiPrefs.stockSortFil || 'default';
+    } else if (stockMode === 'hardware') {
+      opts = [
+        ['default', '↕ Порядок'],
+        ['qty-asc', '↕ Остаток ↑'],
+        ['qty-desc', '↕ Остаток ↓'],
+        ['price-asc', '↕ Цена ↑'],
+        ['price-desc', '↕ Цена ↓'],
+        ['alpha', '↕ А–Я']
+      ];
+      current = uiPrefs.stockSortHw || 'default';
+    } else if (stockMode === 'archive') {
+      opts = [
+        ['date-desc', '↕ По дате (новые)'],
+        ['price-asc', '↕ Цена ↑'],
+        ['price-desc', '↕ Цена ↓'],
+        ['rating-desc', '↕ Оценка ↓'],
+        ['consumed-desc', '↕ Расход ↓'],
+        ['alpha', '↕ А–Я']
+      ];
+      current = uiPrefs.stockSortArch || 'date-desc';
+    }
+    const sig = opts.map(o => o[0]).join(',');
+    if (sel.dataset.optsSig !== sig) {
+      sel.innerHTML = opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+      sel.dataset.optsSig = sig;
+    }
+    sel.value = opts.some(o => o[0] === current) ? current : (opts[0] ? opts[0][0] : 'default');
   }
 
   function renderArchiveStock() {
@@ -1350,7 +1773,7 @@
       c.classList.toggle('active', c.dataset.archMat === archFilterMat);
     });
     const q = stockSearchQuery.trim().toLowerCase();
-    const list = (state.archive || []).filter(a => {
+    let list = (state.archive || []).filter(a => {
       if (archFilterMat !== 'ALL' && a.mat !== archFilterMat) return false;
       if (q) {
         const hay = `${a.origId} ${a.mat} ${a.finish} ${a.color} ${a.brand} ${a.review} ${a.note}`.toLowerCase();
@@ -1359,9 +1782,19 @@
       return true;
     });
 
+    const sortMode = uiPrefs.stockSortArch || 'date-desc';
+    list = [...list].sort((a, b) => {
+      if (sortMode === 'price-asc') return (Number(a.price) || 0) - (Number(b.price) || 0);
+      if (sortMode === 'price-desc') return (Number(b.price) || 0) - (Number(a.price) || 0);
+      if (sortMode === 'rating-desc') return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+      if (sortMode === 'consumed-desc') return (Number(b.totalConsumed) || 0) - (Number(a.totalConsumed) || 0);
+      if (sortMode === 'alpha') return String(a.color || '').localeCompare(String(b.color || ''), 'ru');
+      return String(b.archivedAt || '').localeCompare(String(a.archivedAt || ''));
+    });
+
     const listEl = document.getElementById('stockList');
     if (!list.length) {
-      listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">${(state.archive || []).length ? 'В архиве ничего не найдено по фильтру' : 'Архив пуст. Когда катушка закончится, нажмите «В архив» в её настройках — здесь сохранятся бренд, цена, калибровки и ваш отзыв.'}</div>`;
+      listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">${(state.archive || []).length ? 'В архиве ничего не найдено по фильтру' : 'Архив пуст. Когда катушка закончится, нажмите «В архив» в её настройках — здесь сохранятся бренд, цена, статистика расхода, калибровки и ваш отзыв.'}</div>`;
       return;
     }
 
@@ -1369,6 +1802,12 @@
       const stars = '★'.repeat(a.rating || 4) + '☆'.repeat(Math.max(0, 5 - (a.rating || 4)));
       const perGram = ((Number(a.price) || 0) / Math.max(100, Number(a.initial) || 1000)).toFixed(2);
       const calib = [a.flow ? `Flow ${a.flow}` : '', a.kFactor ? `K ${a.kFactor}` : ''].filter(Boolean).join(' · ');
+      const consumed = Number(a.totalConsumed) || Number(a.initial) || 1000;
+      const statParts = [`Списано ${fmtNum(consumed)} г`];
+      if (a.printCount > 0) statParts.push(`${a.printCount} печ.`);
+      if (a.daysUsed > 0) statParts.push(`${a.daysUsed} дн.`);
+      if (a.avgPerDay > 0) statParts.push(`~${a.avgPerDay} г/д`);
+
       return `
         <div class="card">
           <div class="flex items-start justify-between gap-2">
@@ -1392,6 +1831,10 @@
             <span class="font-bold tabular">${fmtNum(a.price)} ₸ <span class="text-muted" style="font-weight:400;">(${perGram} ₸/г · ${fmtNum(a.initial)} г)</span></span>
           </div>
 
+          <div class="spool-stat-line" style="margin-top:6px;">
+            <span>📊 ${esc(statParts.join(' · '))}</span>
+          </div>
+
           ${calib ? `<div class="text-11 text-muted" style="margin-top:4px;">Калибровка: <strong>${esc(calib)}</strong></div>` : ''}
           ${a.review ? `<div class="arch-review-box" style="margin-top:6px;">${esc(a.review)}</div>` : ''}
           ${a.note ? `<div class="text-11 text-muted" style="margin-top:4px;">Заметка: ${esc(a.note)}</div>` : ''}
@@ -1406,25 +1849,145 @@
     }).join('');
   }
 
+  function renderStatisticsStock() {
+    const an = computeConsumptionAnalytics();
+    const listEl = document.getElementById('stockList');
+
+    listEl.innerHTML = `
+      <div class="stats-section">
+        <div class="stats-kpi-grid">
+          <div class="stats-kpi-card">
+            <div class="text-11 text-muted">Всего израсходовано</div>
+            <div class="stats-kpi-val">${(an.totalConsumed / 1000).toFixed(2)} кг</div>
+            <div class="text-11 text-muted">${fmtNum(an.totalConsumed)} г (склад + архив)</div>
+          </div>
+          <div class="stats-kpi-card">
+            <div class="text-11 text-muted">Сумма расхода</div>
+            <div class="stats-kpi-val">${fmtNum(Math.round(an.totalCost))} ₸</div>
+            <div class="text-11 text-muted">по ценам катушек</div>
+          </div>
+          <div class="stats-kpi-card">
+            <div class="text-11 text-muted">Скорость расхода</div>
+            <div class="stats-kpi-val">${an.totalGramsPerWeek > 0 ? fmtNum(an.totalGramsPerWeek) + ' г/нед' : '—'}</div>
+            <div class="text-11 text-muted">${an.totalGramsPerWeek > 0 ? '~' + ((an.totalGramsPerWeek * 4.3) / 1000).toFixed(1) + ' кг/мес' : 'копится статистика'}</div>
+          </div>
+          <div class="stats-kpi-card">
+            <div class="text-11 text-muted">Зафиксировано печатей</div>
+            <div class="stats-kpi-val">${fmtNum(an.totalPrints)}</div>
+            <div class="text-11 text-muted">в архиве: ${(state.archive || []).length} катуш.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="text-sm font-bold mb-2">Расход по материалам</div>
+          ${an.matBreakdown.length ? `
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              ${an.matBreakdown.map(m => `
+                <div class="stats-bar-row">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="flex items-center gap-15"><span class="badge ${matBadgeClass(m.mat)}">${esc(m.mat)}</span> <strong>${(m.grams / 1000).toFixed(2)} кг</strong></span>
+                    <span class="text-muted tabular">${m.pct}%</span>
+                  </div>
+                  <div class="progress-track progress-track-lg">
+                    <div class="progress-fill" style="width:${m.pct}%; background:var(--brand);"></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div class="text-xs text-muted">Пока нет данных о расходе — списывайте филамент после печатей, и статистика появится автоматически.</div>`}
+        </div>
+
+        <div class="card">
+          <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap;">
+            <div>
+              <span class="text-sm font-bold" style="color:var(--amber);">Рекомендации по закупке заранее</span>
+              <div class="text-11 text-muted">Доставка Pinduoduo · прогноз &le; ${an.leadDays} дн. (база от 3 дн.)</div>
+            </div>
+            <div class="seg-group" role="group" aria-label="Срок доставки Pinduoduo">
+              <button type="button" data-lead-days="21" class="seg-btn seg-btn-xs ${an.leadDays === 21 ? 'active' : ''}">21 дн.</button>
+              <button type="button" data-lead-days="30" class="seg-btn seg-btn-xs ${an.leadDays === 30 ? 'active' : ''}">30 дн.</button>
+            </div>
+          </div>
+          ${an.recommendations.length ? `
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              ${an.recommendations.map(r => `
+                <div class="group-spool-row" style="flex-wrap:wrap;">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <div class="swatch-box ${isTransparent(r) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(r.hex)};"></div>
+                    <div class="min-w-0">
+                      <div class="text-sm font-bold truncate">${esc(r.color)} (${esc(r.mat)} ${esc(r.finish)})</div>
+                      <div class="text-11 text-muted">
+                        Расход ~${fmtNum(r.gramsPerWeek)} г/нед · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} ·
+                        <strong style="color:${(r.estDaysLeft ?? 99) <= 7 ? 'var(--rose)' : 'var(--amber)'};">${r.estDaysLeft !== null ? `хватит ~${r.estDaysLeft} дн.` : 'мало запаса'}</strong>
+                      </div>
+                      <div class="text-11 text-muted">Ориентир цены: <strong>${fmtNum(r.suggestedPrice)} ₸</strong>${r.priceReason ? ' (' + esc(r.priceReason) + ')' : ''}</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-15 shrink-0">
+                    <button type="button" data-action="stat-to-buy" data-key="${esc(r.key)}" class="btn btn-xs btn-brand">+ В план</button>
+                    <button type="button" data-action="stat-order" data-key="${esc(r.key)}" class="btn btn-xs btn-sky">Заказать</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div class="text-xs text-muted">Сейчас срочных закупок впрок не требуется — по текущему темпу расхода (от 3 дней учёта) всех ходовых позиций хватает дольше чем на ${an.leadDays} дн.</div>`}
+        </div>
+
+        <div class="card">
+          <div class="text-sm font-bold mb-2">Топ филаментов по расходу</div>
+          ${an.topGroups.length ? `
+            <div style="display:flex; flex-direction:column; gap:7px;">
+              ${an.topGroups.slice(0, 10).map(g => `
+                <div class="flex items-center justify-between gap-2 text-xs" style="padding:6px 8px; border-radius:9px; background:var(--surface-2);">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="color-dot ${isTransparent(g) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(g.hex)};"></span>
+                    <span class="font-bold truncate">${esc(g.color)}</span>
+                    <span class="badge ${matBadgeClass(g.mat)}">${esc(g.mat)}</span>
+                  </div>
+                  <div class="text-right tabular shrink-0">
+                    <strong>${fmtNum(g.totalConsumed)} г</strong>
+                    <span class="text-11 text-muted">${g.gramsPerWeek > 0 ? ` · ${fmtNum(g.gramsPerWeek)} г/нед` : ''}</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div class="text-xs text-muted">Данные появятся после первых списаний.</div>`}
+        </div>
+      </div>
+    `;
+  }
+
   function renderStock() {
+    const isFil = stockMode === 'filament';
     const isHw = stockMode === 'hardware';
     const isArch = stockMode === 'archive';
+    const isStats = stockMode === 'stats';
     const hwDefCount = getHwDeficits().length;
-    document.getElementById('stockTabFil').classList.toggle('active', stockMode === 'filament');
+
+    document.getElementById('stockTabFil').classList.toggle('active', isFil);
     document.getElementById('stockTabHw').classList.toggle('active', isHw);
     document.getElementById('stockTabArch').classList.toggle('active', isArch);
+    document.getElementById('stockTabStats').classList.toggle('active', isStats);
     document.getElementById('stockFilCount').textContent = `(${state.spools.length})`;
     document.getElementById('stockHwCount').textContent = `(${state.hardware.length})`;
     document.getElementById('stockArchCount').textContent = `(${(state.archive || []).length})`;
     document.getElementById('stockHwLowDot').classList.toggle('hidden', hwDefCount === 0);
-    document.getElementById('addSpoolBtn').classList.toggle('hidden', stockMode !== 'filament');
+    document.getElementById('addSpoolBtn').classList.toggle('hidden', !isFil);
     document.getElementById('addHwBtn').classList.toggle('hidden', !isHw);
-    document.getElementById('stockFilFilters').classList.toggle('hidden', stockMode !== 'filament');
+    document.getElementById('stockSearchRow').classList.toggle('hidden', isStats);
+    document.getElementById('stockFilFilters').classList.toggle('hidden', !isFil);
     document.getElementById('stockHwFilters').classList.toggle('hidden', !isHw);
     document.getElementById('stockArchFilters').classList.toggle('hidden', !isArch);
     document.getElementById('stockSearch').placeholder = isHw
       ? 'Поиск фурнитуры, площадки, заметки...'
       : (isArch ? 'Поиск бренда, цвета, отзыва в архиве...' : 'Поиск цвета, бренда, ID, заметки...');
+
+    if (isStats) {
+      renderStatisticsStock();
+      return;
+    }
+
+    syncStockSortOptions();
 
     if (isHw) {
       renderHardwareStock();
@@ -1444,7 +2007,7 @@
 
     const stats = buildInventoryStats();
     const q = stockSearchQuery.trim().toLowerCase();
-    const filtered = state.spools.filter(s => {
+    let filtered = state.spools.filter(s => {
       if (stockFilterMat !== 'ALL' && s.mat !== stockFilterMat) return false;
       if (stockFilterMin300 && spoolAvail(s) < 300) return false;
       if (stockFilterLow && getSpoolStatus(s, stats).code !== 'low') return false;
@@ -1455,6 +2018,19 @@
       }
       return true;
     });
+
+    const sortMode = uiPrefs.stockSortFil || 'default';
+    if (sortMode !== 'default') {
+      filtered = [...filtered].sort((a, b) => {
+        if (sortMode === 'net-asc') return (Number(a.net) || 0) - (Number(b.net) || 0);
+        if (sortMode === 'net-desc') return (Number(b.net) || 0) - (Number(a.net) || 0);
+        if (sortMode === 'price-asc') return (Number(a.price) || 0) - (Number(b.price) || 0);
+        if (sortMode === 'price-desc') return (Number(b.price) || 0) - (Number(a.price) || 0);
+        if (sortMode === 'alpha') return String(a.color || '').localeCompare(String(b.color || ''), 'ru');
+        if (sortMode === 'stale') return (daysSince(b.lastUsed) ?? -1) - (daysSince(a.lastUsed) ?? -1);
+        return 0;
+      });
+    }
 
     const listEl = document.getElementById('stockList');
     if (!filtered.length) {
@@ -1469,6 +2045,11 @@
       const perGram = spoolCostPerGram(s).toFixed(2);
       const dryWarn = needsDrying(s);
       const calib = [s.flow ? `Flow ${s.flow}` : '', s.kFactor ? `K ${s.kFactor}` : ''].filter(Boolean).join(' · ');
+      const spStat = getSpoolStats(s);
+      const statTextParts = [];
+      if (spStat.consumed > 0) statTextParts.push(`Списано ${fmtNum(spStat.consumed)} г`);
+      if (spStat.prints > 0) statTextParts.push(`${spStat.prints} печ.`);
+      if (spStat.gramsPerDay > 0) statTextParts.push(`~${spStat.gramsPerDay} г/д`);
 
       return `
         <div class="card">
@@ -1480,7 +2061,7 @@
                   <span class="text-11 text-muted font-bold">${esc(s.id)}</span>
                   <span class="text-sm font-bold truncate">${esc(s.color)}</span>
                 </div>
-                <div class="text-11 text-muted truncate">${esc(s.mat)} ${esc(s.finish)} · ${esc(s.brand)} · ${perGram} ₸/г</div>
+                <div class="text-11 text-muted truncate">${esc(s.mat)} ${esc(s.finish)} · ${esc(s.brand)} · ${fmtNum(s.price)} ₸ (${perGram} ₸/г)</div>
               </div>
             </div>
             <div class="flex gap-1 shrink-0" style="flex-wrap:wrap; justify-content:flex-end;">
@@ -1497,6 +2078,13 @@
               <div class="progress-fill" style="width:${pct}%; background:${barColor};"></div>
             </div>
           </div>
+
+          ${statTextParts.length ? `
+            <div class="spool-stat-line">
+              <span>📊 ${esc(statTextParts.join(' · '))}</span>
+              ${spStat.estDaysLeft !== null ? `<span>~${spStat.estDaysLeft} дн.</span>` : ''}
+            </div>
+          ` : ''}
 
           ${(s.reserved > 0 || isStaleSpool(s) || calib || dryWarn || s.note) ? `
             <div class="flex items-center gap-15 text-11 text-muted" style="flex-wrap:wrap;">
@@ -1523,7 +2111,7 @@
     document.getElementById('hwFilterLow').classList.toggle('active-rose', hwFilterLow);
 
     const q = stockSearchQuery.trim().toLowerCase();
-    const filtered = state.hardware.filter(h => {
+    let filtered = state.hardware.filter(h => {
       if (hwFilterLow && getHwStatus(h).code !== 'low') return false;
       if (q) {
         const hay = `${h.id} ${h.name} ${h.platform} ${h.note}`.toLowerCase();
@@ -1531,6 +2119,18 @@
       }
       return true;
     });
+
+    const sortMode = uiPrefs.stockSortHw || 'default';
+    if (sortMode !== 'default') {
+      filtered = [...filtered].sort((a, b) => {
+        if (sortMode === 'qty-asc') return (Number(a.qty) || 0) - (Number(b.qty) || 0);
+        if (sortMode === 'qty-desc') return (Number(b.qty) || 0) - (Number(a.qty) || 0);
+        if (sortMode === 'price-asc') return (Number(a.price) || 0) - (Number(b.price) || 0);
+        if (sortMode === 'price-desc') return (Number(b.price) || 0) - (Number(a.price) || 0);
+        if (sortMode === 'alpha') return String(a.name || '').localeCompare(String(b.name || ''), 'ru');
+        return 0;
+      });
+    }
 
     const listEl = document.getElementById('stockList');
     if (!filtered.length) {
@@ -1588,7 +2188,7 @@
       : '<span class="badge badge-pill badge-pla">По плану</span>';
     const iconHtml = isHw
       ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
-      : `<div class="swatch-box" style="background-color:${safeHex(b.hex)};"></div>`;
+      : `<div class="swatch-box ${isTransparent(b) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(b.hex)};"></div>`;
     const titleHtml = isHw ? esc(b.name || b.color) : esc(b.color);
     const subHtml = isHw
       ? `Фурнитура${b.brand ? ' · ' + esc(b.brand) : ''}`
@@ -1623,11 +2223,23 @@
   }
 
   function renderBuy() {
-    const deficits = getDeficitGroups();
-    const hwDeficits = getHwDeficits();
+    const dismissedSet = new Set(state.dismissedDeficits || []);
+    const allDeficits = getDeficitGroups();
+    const allHwDeficits = getHwDeficits();
+    const deficits = allDeficits.filter(g => !dismissedSet.has(g.key));
+    const hwDeficits = allHwDeficits.filter(h => !dismissedSet.has('hw:' + h.id));
+    const hiddenCount = (allDeficits.length - deficits.length) + (allHwDeficits.length - hwDeficits.length);
+
     const autoBlock = document.getElementById('autoDeficitBlock');
     const autoList = document.getElementById('autoDeficitList');
     autoBlock.classList.toggle('hidden', deficits.length === 0 && hwDeficits.length === 0);
+
+    const dismissedBar = document.getElementById('dismissedDeficitsBar');
+    const restoreBtn = document.getElementById('restoreDeficitsBtn');
+    if (dismissedBar && restoreBtn) {
+      dismissedBar.classList.toggle('hidden', hiddenCount === 0);
+      restoreBtn.textContent = `Показать скрытые уведомления (${hiddenCount})`;
+    }
 
     const filDefHtml = deficits.map(g => {
       const s = g.rep;
@@ -1641,21 +2253,24 @@
       }
       return `
         <div class="card card-deficit" style="flex-direction:row; align-items:center;">
-          <div class="flex items-center gap-2 min-w-0">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
             <div class="swatch-box ${isTransparent(s) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(s.hex)};"></div>
             <div class="min-w-0">
               <div class="text-sm font-bold truncate">${esc(s.color)} (${esc(s.mat)} ${esc(s.finish)})</div>
               <div class="text-xs" style="color:var(--rose);">${statusLine}</div>
             </div>
           </div>
-          <button type="button" data-action="order-from-stock" data-id="${esc(s.id)}" class="btn btn-sm btn-rose shrink-0">Заказал</button>
+          <div class="deficit-card-actions">
+            <button type="button" data-action="order-from-stock" data-id="${esc(s.id)}" class="btn btn-sm btn-rose shrink-0">Заказал</button>
+            <button type="button" data-action="dismiss-deficit" data-key="${esc(g.key)}" class="btn btn-sm btn-outline" title="Закрыть уведомление" style="min-width:34px; padding:0;">✕</button>
+          </div>
         </div>
       `;
     }).join('');
 
     const hwDefHtml = hwDeficits.map(h => `
       <div class="card card-deficit" style="flex-direction:row; align-items:center;">
-        <div class="flex items-center gap-2 min-w-0">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
           <div class="hw-icon-box" aria-hidden="true">🔩</div>
           <div class="min-w-0">
             <div class="flex items-center gap-15">
@@ -1665,11 +2280,48 @@
             <div class="text-xs" style="color:var(--rose);">Остаток ${fmtNum(h.qty)} шт. · порог ${fmtNum(h.min)} шт.</div>
           </div>
         </div>
-        <button type="button" data-action="order-from-hw" data-id="${esc(h.id)}" class="btn btn-sm btn-rose shrink-0">Заказал</button>
+        <div class="deficit-card-actions">
+          <button type="button" data-action="order-from-hw" data-id="${esc(h.id)}" class="btn btn-sm btn-rose shrink-0">Заказал</button>
+          <button type="button" data-action="dismiss-deficit" data-key="hw:${esc(h.id)}" class="btn btn-sm btn-outline" title="Закрыть уведомление" style="min-width:34px; padding:0;">✕</button>
+        </div>
       </div>
     `).join('');
 
     autoList.innerHTML = filDefHtml + hwDefHtml;
+
+    // Forecast recommendations based on consumption stats
+    const an = computeConsumptionAnalytics();
+    const inBuyKeys = new Set(state.toBuy.filter(b => b.kind !== 'hardware').map(b => normKey(b.mat, b.finish, b.color)));
+    const forecastRecs = an.recommendations.filter(r => !inBuyKeys.has(r.key));
+    const forecastBlock = document.getElementById('buyForecastBlock');
+    const forecastList = document.getElementById('buyForecastList');
+    if (forecastBlock && forecastList) {
+      document.querySelectorAll('#buyForecastBlock .lead-days-btn').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.leadDays) === an.leadDays);
+      });
+      forecastBlock.classList.toggle('hidden', forecastRecs.length === 0);
+      forecastList.innerHTML = forecastRecs.map(r => `
+        <div class="card" style="border-color:rgba(245,158,11,0.40);">
+          <div class="flex items-center justify-between gap-2" style="flex-wrap:wrap;">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <div class="swatch-box ${isTransparent(r) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(r.hex)};"></div>
+              <div class="min-w-0">
+                <div class="text-sm font-bold truncate">${esc(r.color)} (${esc(r.mat)} ${esc(r.finish)})</div>
+                <div class="text-11 text-muted">
+                  ~${fmtNum(r.gramsPerWeek)} г/нед · Ост. ${fmtNum(r.currentNet)} г ·
+                  <strong style="color:var(--amber);">${r.estDaysLeft !== null ? `хватит ~${r.estDaysLeft} дн.` : 'запас на исходе'}</strong>
+                </div>
+                <div class="text-11 text-muted">Цена: <strong>${fmtNum(r.suggestedPrice)} ₸</strong>${r.priceReason ? ' (' + esc(r.priceReason) + ')' : ''}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-15 shrink-0">
+              <button type="button" data-action="stat-to-buy" data-key="${esc(r.key)}" class="btn btn-xs btn-brand">+ В план</button>
+              <button type="button" data-action="stat-order" data-key="${esc(r.key)}" class="btn btn-xs btn-sky">Заказать</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
 
     // Platform filter chips
     const platforms = Array.from(new Set(state.toBuy.map(b => b.platform || 'Pinduoduo')));
@@ -1718,18 +2370,66 @@
   }
 
   function renderTransit() {
+    const counts = {
+      ALL: state.transit.length,
+      PLA: state.transit.filter(t => t.kind !== 'hardware' && t.mat === 'PLA').length,
+      PETG: state.transit.filter(t => t.kind !== 'hardware' && t.mat === 'PETG').length,
+      TPU: state.transit.filter(t => t.kind !== 'hardware' && t.mat === 'TPU').length,
+      HW: state.transit.filter(t => t.kind === 'hardware').length
+    };
+    document.querySelectorAll('.tr-mat-chip').forEach(c => {
+      const m = c.dataset.trMat;
+      const label = m === 'ALL' ? 'Все' : (m === 'HW' ? 'Фурнитура' : m);
+      c.textContent = `${label} ${counts[m] ?? 0}`;
+      c.classList.toggle('active', m === transitFilterMat);
+    });
+
+    const sortSel = document.getElementById('transitSortSelect');
+    const sortMode = uiPrefs.transitSort || 'eta-asc';
+    if (sortSel) sortSel.value = sortMode;
+
+    let list = state.transit.filter(t => {
+      if (transitFilterMat === 'ALL') return true;
+      if (transitFilterMat === 'HW') return t.kind === 'hardware';
+      return t.kind !== 'hardware' && t.mat === transitFilterMat;
+    });
+
+    if (sortMode !== 'default') {
+      list = [...list].sort((a, b) => {
+        if (sortMode === 'eta-asc') {
+          const da = getDaysUntilEta(a.eta);
+          const db = getDaysUntilEta(b.eta);
+          return (da === null ? 99999 : da) - (db === null ? 99999 : db);
+        }
+        if (sortMode === 'eta-desc') {
+          const da = getDaysUntilEta(a.eta);
+          const db = getDaysUntilEta(b.eta);
+          return (db === null ? -99999 : db) - (da === null ? -99999 : da);
+        }
+        if (sortMode === 'price-asc') return (Number(a.price) || 0) - (Number(b.price) || 0);
+        if (sortMode === 'price-desc') return (Number(b.price) || 0) - (Number(a.price) || 0);
+        if (sortMode === 'alpha') {
+          const la = a.kind === 'hardware' ? (a.name || '') : (a.color || '');
+          const lb = b.kind === 'hardware' ? (b.name || '') : (b.color || '');
+          return la.localeCompare(lb, 'ru');
+        }
+        return 0;
+      });
+    }
+
     const el = document.getElementById('transitList');
-    if (!state.transit.length) {
-      el.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Активных доставок нет</div>`;
+    if (!list.length) {
+      el.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">${state.transit.length ? 'По выбранному фильтру заказов нет' : 'Активных доставок нет'}</div>`;
       return;
     }
 
-    el.innerHTML = state.transit.map(t => {
+    el.innerHTML = list.map(t => {
       const isHw = t.kind === 'hardware';
       const lateDays = getOverdueDays(t.eta);
+      const etaCd = formatEtaCountdown(t.eta);
       const leftIcon = isHw
         ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
-        : `<div class="swatch-box" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`;
+        : `<div class="swatch-box ${isTransparent(t) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`;
       const titleTxt = isHw ? `${esc(t.name)} × ${t.qty} шт.` : `${esc(t.color)} × ${t.qty} шт.`;
       const subTxt = isHw
         ? `Фурнитура · ${esc(t.brand || t.platform || 'Заказ')}`
@@ -1749,21 +2449,24 @@
               </div>
             </div>
             <div class="flex gap-1 shrink-0" style="flex-wrap:wrap; justify-content:flex-end;">
-              ${isHw ? `<span class="badge badge-pill badge-hw">Фурнитура</span>` : ''}
-              ${lateDays > 0 ? `<span class="badge badge-pill badge-overdue">Задержка +${lateDays} дн.</span>` : ''}
+              ${isHw ? `<span class="badge badge-pill badge-hw">Фурнитура</span>` : `<span class="badge badge-pill ${matBadgeClass(t.mat)}">${esc(t.mat)}</span>`}
               <span class="badge badge-pill badge-transit">${esc(t.platform || 'PDD')}</span>
             </div>
           </div>
           <div class="flex items-center justify-between text-xs gap-2">
             <span class="tabular">${metricTxt}</span>
-            <span class="text-11 shrink-0" style="color:${lateDays > 0 ? 'var(--rose)' : 'var(--text-muted)'}; font-weight:${lateDays > 0 ? '700' : '400'};">${t.eta ? 'до ' + esc(t.eta) : esc(t.date)}</span>
+            <span class="text-11 shrink-0" style="color:${lateDays > 0 ? 'var(--rose)' : 'var(--sky)'}; font-weight:700;">
+              ${etaCd ? esc(etaCd) : (t.eta ? 'до ' + esc(t.eta) : esc(t.date))}
+            </span>
           </div>
           ${t.note ? `<div class="text-11 text-muted">${esc(t.note)}</div>` : ''}
-          <div class="flex items-center gap-15">
-            <button type="button" data-action="del-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-outline" style="color:var(--rose);" title="Удалить">✕</button>
-            <button type="button" data-action="edit-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-outline" title="Редактировать заказ" aria-label="Редактировать заказ">✎</button>
-            ${t.track ? `<button type="button" data-action="copy-track" data-track="${esc(t.track)}" class="btn btn-sm btn-soft track-btn truncate" title="Скопировать трек-номер">📦 ${esc(t.track)}</button>` : ''}
-            <button type="button" data-action="receive-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-emerald flex-1">✓ Принять</button>
+          ${t.track ? `
+            <button type="button" data-action="copy-track" data-track="${esc(t.track)}" class="btn btn-sm btn-soft transit-track-row truncate" title="Скопировать трек-номер">📦 ${esc(t.track)}</button>
+          ` : ''}
+          <div class="transit-actions-row">
+            <button type="button" data-action="del-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-outline transit-icon-btn" style="color:var(--rose);" title="Удалить" aria-label="Удалить">✕</button>
+            <button type="button" data-action="edit-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-outline transit-icon-btn" title="Редактировать заказ" aria-label="Редактировать заказ">✎</button>
+            <button type="button" data-action="receive-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-emerald transit-receive-btn">✓ Принять</button>
           </div>
         </div>
       `;
@@ -1787,6 +2490,7 @@
     document.getElementById('calcProjectName').value = c.projectName || '';
     document.getElementById('calcHours').value = c.hours;
     document.getElementById('calcHourRate').value = c.hourRate;
+    document.getElementById('calcAmortRate').value = Number.isFinite(Number(c.amortRate)) ? c.amortRate : 100;
     document.getElementById('calcScrap').value = c.scrapPct;
     document.getElementById('calcQty').value = c.qty;
     document.getElementById('calcMarkup').value = c.markup;
@@ -1857,7 +2561,10 @@
       if (sp) plasticCost += g * spoolCostPerGram(sp);
     });
     const hwCost = c.hardware.reduce((sum, h) => sum + (Math.max(0, Number(h.qty) || 0) * Math.max(0, Number(h.price) || 0)), 0);
-    const machineCost = (Math.max(0, Number(c.hours) || 0)) * (Math.max(0, Number(c.hourRate) || 0));
+    const hoursVal = Math.max(0, Number(c.hours) || 0);
+    const elecCost = hoursVal * Math.max(0, Number(c.hourRate) || 0);
+    const amortCost = hoursVal * Math.max(0, Number(c.amortRate) || 0);
+    const machineCost = elecCost + amortCost;
     const scrapPct = Number.isFinite(Number(c.scrapPct)) ? Math.max(0, Number(c.scrapPct)) : 0;
     const scrapFactor = 1 + (scrapPct / 100);
     const unitCost = (plasticCost + machineCost) * scrapFactor + hwCost;
@@ -1872,7 +2579,7 @@
     document.getElementById('resUnitCost').textContent = `${fmtNum(unitCost)} ₸`;
     document.getElementById('resSellPrice').textContent = `${fmtNum(sellUnit)} ₸`;
     document.getElementById('resBatchSummary').textContent =
-      `Партия ${qty} шт.: ${fmtNum(totalGramsUnit * qty)} г · себест. ${fmtNum(batchCost)} ₸ · брак ${scrapPct}% · прибыль +${fmtNum(batchProfit)} ₸`;
+      `Партия ${qty} шт.: ${fmtNum(totalGramsUnit * qty)} г · свет+аморт. ${fmtNum(machineCost * qty)} ₸ · себест. ${fmtNum(batchCost)} ₸ · брак ${scrapPct}% · прибыль +${fmtNum(batchProfit)} ₸`;
   }
 
   // --- Modals ---
@@ -2040,7 +2747,7 @@
         const cost = actual * spoolCostPerGram(s);
         pushUndoSnapshot();
         s.net = Math.max(0, s.net - g);
-        s.lastUsed = todayIso();
+        recordSpoolConsumption(s, actual);
         let resNote = '';
         if (s.reserved > 0) {
           const dec = Math.min(s.reserved, actual);
@@ -2115,7 +2822,7 @@
       const useRes = useResEl ? useResEl.checked : false;
       pushUndoSnapshot();
       s.net = Math.max(0, s.net - g);
-      s.lastUsed = todayIso();
+      recordSpoolConsumption(s, actual);
       let resNote = '';
       if (useRes && s.reserved > 0) {
         const dec = Math.min(s.reserved, actual);
@@ -2152,9 +2859,12 @@
               <input id="weighTareCustom" type="number" inputmode="numeric" min="0" value="${s.tare}" class="input font-bold" />
             </div>
           </div>
-          <div class="flex items-center justify-between text-xs" style="padding:10px 12px; border-radius:11px; background:var(--emerald-soft); color:var(--emerald-text);">
+          <div id="weighPreviewBox" class="flex items-center justify-between text-xs" style="padding:10px 12px; border-radius:11px; background:var(--emerald-soft); color:var(--emerald-text);">
             <span>Чистый остаток нетто:</span>
             <strong id="weighPreview" class="tabular" style="font-size:15px;">${fmtNum(s.net)} г</strong>
+          </div>
+          <div id="weighOverWarn" class="text-xs hidden" style="padding:8px 10px; border-radius:10px; background:rgba(245,158,11,0.14); color:#fbbf24; border:1px solid rgba(245,158,11,0.35);">
+            ⚠ Расчётное нетто больше номинала (${fmtNum(s.initial)} г) — проверьте вес тары. Номинал изменён не будет.
           </div>
         </form>
       `,
@@ -2169,24 +2879,41 @@
     const customEl = document.getElementById('weighTareCustom');
     const prevEl = document.getElementById('weighPreview');
 
+    const warnEl = document.getElementById('weighOverWarn');
     function updatePrev() {
       const net = Math.max(0, (Number(grossEl.value) || 0) - (Number(customEl.value) || 0));
       prevEl.textContent = `${fmtNum(net)} г`;
+      if (warnEl) warnEl.classList.toggle('hidden', net <= (Number(s.initial) || 1000));
     }
     presetEl.addEventListener('change', () => { customEl.value = presetEl.value; updatePrev(); });
     grossEl.addEventListener('input', updatePrev);
     customEl.addEventListener('input', updatePrev);
+    updatePrev();
 
     document.getElementById('weighForm').addEventListener('submit', e => {
       e.preventDefault();
       const tare = Math.max(0, Number(customEl.value) || 0);
       const net = Math.max(0, (Number(grossEl.value) || 0) - tare);
       pushUndoSnapshot();
+      const prevNet = Number(s.net) || 0;
+      const deltaConsumed = Math.max(0, prevNet - net);
       s.tare = tare;
       s.net = net;
-      s.lastUsed = todayIso();
-      if (net > s.initial) s.initial = net;
-      logAction('weigh', `${s.id} ${s.color}: калибровка → ${net} г нетто`);
+      if (deltaConsumed > 0) {
+        recordSpoolConsumption(s, deltaConsumed, { incrementPrints: true });
+      } else {
+        s.lastUsed = todayIso();
+        if (net > prevNet) {
+          clearDismissedDeficit(normKey(s.mat, s.finish, s.color));
+        }
+      }
+      const weighMeta = deltaConsumed > 0
+        ? { grams: deltaConsumed, cost: deltaConsumed * spoolCostPerGram(s), mat: s.mat }
+        : {};
+      const weighText = deltaConsumed > 0
+        ? `${s.id} ${s.color}: весы −${deltaConsumed} г (ост. ${net} г)`
+        : `${s.id} ${s.color}: калибровка → ${net} г нетто`;
+      logAction('weigh', weighText, weighMeta);
       saveState();
       closeModal();
       renderActiveView();
@@ -2260,6 +2987,7 @@
 
       const initial = Math.max(100, Number(s.initial) || 1000);
       const price = Math.max(0, Number(s.price) || 0);
+      const spStat = getSpoolStats(s);
       state.archive.unshift({
         id: 'A-' + Date.now(),
         origId: s.id,
@@ -2276,7 +3004,14 @@
         note: s.note || '',
         rating: selectedRating,
         review,
-        archivedAt: todayIso()
+        archivedAt: todayIso(),
+        totalConsumed: spStat.consumed || initial,
+        printCount: spStat.prints,
+        daysUsed: spStat.daysActive,
+        avgPerDay: spStat.gramsPerDay,
+        avgPerPrint: spStat.avgPrint,
+        firstUsed: spStat.startIso,
+        lastUsed: s.lastUsed || todayIso()
       });
       state.spools = state.spools.filter(x => x.id !== s.id);
       logAction('archive', `В архив: ${s.id} ${s.brand} ${s.color} (${selectedRating}★)`);
@@ -2329,7 +3064,8 @@
             </div>
             <div>
               <label class="field-label" for="sfPrice">Цена катушки (₸)</label>
-              <input id="sfPrice" type="number" inputmode="numeric" min="0" value="${src?.price ?? 2500}" class="input" />
+              <input id="sfPrice" type="number" inputmode="numeric" min="0" value="${src?.price ?? suggestFilamentPrice(src?.mat || 'PLA', src?.finish || 'Matte', src?.brand || 'KEXCELLED').price}" class="input" />
+              <div id="sfPriceHint" class="price-hint-line hidden"></div>
             </div>
           </div>
           <div class="form-grid-4">
@@ -2391,6 +3127,33 @@
       });
     }
 
+    if (!s) {
+      let sfPriceManual = false;
+      const sfPriceEl = document.getElementById('sfPrice');
+      const sfHintEl = document.getElementById('sfPriceHint');
+      const updateSfPrice = () => {
+        if (sfPriceManual) return;
+        const sug = suggestFilamentPrice(
+          document.getElementById('sfMat').value,
+          document.getElementById('sfFinish').value,
+          document.getElementById('sfBrand').value
+        );
+        sfPriceEl.value = sug.price;
+        if (sug.reason) {
+          sfHintEl.textContent = `Цена по базе: ${sug.reason}`;
+          sfHintEl.classList.remove('hidden');
+        } else {
+          sfHintEl.classList.add('hidden');
+        }
+      };
+      sfPriceEl.addEventListener('input', () => { sfPriceManual = true; sfHintEl.classList.add('hidden'); });
+      ['sfMat', 'sfFinish', 'sfBrand'].forEach(fid => {
+        document.getElementById(fid).addEventListener('input', updateSfPrice);
+        document.getElementById(fid).addEventListener('change', updateSfPrice);
+      });
+      if (!cloneFrom) updateSfPrice();
+    }
+
     document.getElementById('spoolForm').addEventListener('submit', e => {
       e.preventDefault();
       const newId = document.getElementById('sfId').value.trim() || defId;
@@ -2416,6 +3179,10 @@
         price: Math.max(0, Number(document.getElementById('sfPrice').value) || 0),
         lastDried: document.getElementById('sfDried').value,
         lastUsed: s ? (s.lastUsed || todayIso()) : todayIso(),
+        createdAt: s ? (s.createdAt || todayIso()) : todayIso(),
+        firstUsed: s ? (s.firstUsed || '') : '',
+        totalConsumed: s ? (Number(s.totalConsumed) || 0) : 0,
+        printCount: s ? (Number(s.printCount) || 0) : 0,
         flow: document.getElementById('sfFlow').value.trim(),
         kFactor: document.getElementById('sfK').value.trim(),
         note: document.getElementById('sfNote').value.trim()
@@ -2427,10 +3194,15 @@
             (p.filaments || []).forEach(f => { if (f.spoolId === s.id) f.spoolId = newId; });
           });
         }
+        const prevNet = Number(s.net) || 0;
         Object.assign(s, obj);
+        if (obj.net > prevNet) {
+          clearDismissedDeficit(normKey(obj.mat, obj.finish, obj.color));
+        }
         logAction('edit', `Изменена ${obj.id} (${obj.color})`);
       } else {
         state.spools.unshift(obj);
+        clearDismissedDeficit(normKey(obj.mat, obj.finish, obj.color));
         logAction('add', `Добавлена ${obj.id} (${obj.mat} ${obj.color}, ${obj.net} г)`);
       }
       saveState();
@@ -2457,13 +3229,28 @@
 
           <div id="bfFilFields" style="display:flex; flex-direction:column; gap:10px;">
             <div class="form-grid-3">
-              <select id="bfMat" class="select"><option>PETG</option><option>PLA</option><option>TPU</option><option>ABS</option><option>ASA</option><option>PA</option></select>
-              <input id="bfFinish" type="text" value="Matte" placeholder="Фактура" class="input" />
-              <input id="bfHex" type="color" value="#1f2937" class="input" style="padding:3px;" />
+              <div>
+                <label class="field-label" for="bfMat">Материал</label>
+                <select id="bfMat" class="select"><option>PETG</option><option>PLA</option><option>TPU</option><option>ABS</option><option>ASA</option><option>PA</option></select>
+              </div>
+              <div>
+                <label class="field-label" for="bfFinish">Фактура</label>
+                <input id="bfFinish" type="text" value="Matte" placeholder="Базовый / Matte" class="input" />
+              </div>
+              <div>
+                <label class="field-label" for="bfHex">Цвет (палитра)</label>
+                <input id="bfHex" type="color" value="#1f2937" class="input" style="padding:3px;" />
+              </div>
             </div>
             <div class="form-grid-2">
-              <input id="bfColor" type="text" placeholder="Цвет" class="input" />
-              <input id="bfBrand" type="text" placeholder="Бренд (KEXCELLED)" class="input" />
+              <div>
+                <label class="field-label" for="bfColor">Название цвета</label>
+                <input id="bfColor" type="text" placeholder="Например, Чёрный" class="input" />
+              </div>
+              <div>
+                <label class="field-label" for="bfBrand">Бренд / Производитель</label>
+                <input id="bfBrand" type="text" placeholder="Бренд (KEXCELLED)" class="input" />
+              </div>
             </div>
           </div>
 
@@ -2496,7 +3283,7 @@
           <input id="bfCn" type="text" placeholder="Поиск CN (для Pinduoduo / Taobao)" class="input" />
           <div class="form-grid-2">
             <div><label class="field-label" for="bfQty">Кол-во (шт.)</label><input id="bfQty" type="number" inputmode="numeric" min="1" value="1" class="input" /></div>
-            <div><label class="field-label" for="bfPrice">Цена/шт (₸)</label><input id="bfPrice" type="number" inputmode="numeric" min="0" value="2200" class="input" /></div>
+            <div><label class="field-label" for="bfPrice">Цена/шт (₸)</label><input id="bfPrice" type="number" inputmode="numeric" min="0" value="2200" class="input" /><div id="bfPriceHint" class="price-hint-line hidden"></div></div>
           </div>
           <input id="bfNote" type="text" placeholder="Примечание / задача" class="input" />
         </form>
@@ -2530,6 +3317,31 @@
         document.getElementById('bfPlatform').value = picked.platform || 'Pinduoduo';
       }
     });
+
+    let bfPriceManual = false;
+    const bfPriceEl = document.getElementById('bfPrice');
+    const bfHintEl = document.getElementById('bfPriceHint');
+    const updateBfPrice = () => {
+      if (bfPriceManual || kind === 'hardware') return;
+      const sug = suggestFilamentPrice(
+        document.getElementById('bfMat').value,
+        document.getElementById('bfFinish').value,
+        document.getElementById('bfBrand').value
+      );
+      bfPriceEl.value = sug.price;
+      if (sug.reason) {
+        bfHintEl.textContent = `По базе: ${sug.reason}`;
+        bfHintEl.classList.remove('hidden');
+      } else {
+        bfHintEl.classList.add('hidden');
+      }
+    };
+    bfPriceEl.addEventListener('input', () => { bfPriceManual = true; bfHintEl.classList.add('hidden'); });
+    ['bfMat', 'bfFinish', 'bfBrand'].forEach(fid => {
+      document.getElementById(fid).addEventListener('input', updateBfPrice);
+      document.getElementById(fid).addEventListener('change', updateBfPrice);
+    });
+    updateBfPrice();
 
     document.getElementById('buyForm').addEventListener('submit', e => {
       e.preventDefault();
@@ -2711,6 +3523,7 @@
       const add = Math.max(1, Math.round(Number(document.getElementById('hrAddQty').value) || 0));
       pushUndoSnapshot();
       h.qty += add;
+      clearDismissedDeficit('hw:' + h.id);
       logAction('receive', `Фурнитура ${h.name}: +${add} шт. (стало ${h.qty} шт.)`);
       saveState();
       closeModal();
@@ -2776,7 +3589,7 @@
           <div id="tfNumGrid" class="${kind === 'hardware' ? 'form-grid-2' : 'form-grid-3'}">
             <div><label class="field-label" for="tfQty">Шт.</label><input id="tfQty" type="number" inputmode="numeric" min="1" value="${prefill?.qty || (kind === 'hardware' ? 10 : 1)}" class="input" /></div>
             <div id="tfGramsWrap" class="${kind === 'hardware' ? 'hidden' : ''}"><label class="field-label" for="tfGrams">Вес/шт (г)</label><input id="tfGrams" type="number" inputmode="numeric" min="100" value="${prefill?.gramsPerRoll || 1000}" class="input" /></div>
-            <div><label class="field-label" for="tfPrice">Цена/шт (₸)</label><input id="tfPrice" type="number" inputmode="numeric" min="0" value="${prefill?.price ?? 2200}" class="input" /></div>
+            <div><label class="field-label" for="tfPrice">Цена/шт (₸)</label><input id="tfPrice" type="number" inputmode="numeric" min="0" value="${prefill?.price ?? suggestFilamentPrice(prefill?.mat || 'PETG', prefill?.finish || 'Базовый', prefill?.brand || 'Lan Bo Da Yin').price}" class="input" /><div id="tfPriceHint" class="price-hint-line hidden"></div></div>
           </div>
           <div class="form-grid-2">
             <div><label class="field-label" for="tfPlatform">Площадка</label><input id="tfPlatform" type="text" value="${esc(prefill?.platform || 'Pinduoduo')}" placeholder="Pinduoduo / Ozon / Kaspi" class="input" /></div>
@@ -2816,6 +3629,33 @@
         document.getElementById('tfPlatform').value = picked.platform || 'Pinduoduo';
       }
     });
+
+    if (!isEdit) {
+      let tfPriceManual = Boolean(prefill && prefill.price != null);
+      const tfPriceEl = document.getElementById('tfPrice');
+      const tfHintEl = document.getElementById('tfPriceHint');
+      const updateTfPrice = () => {
+        if (tfPriceManual || kind === 'hardware') return;
+        const sug = suggestFilamentPrice(
+          document.getElementById('tfMat').value,
+          document.getElementById('tfFinish').value,
+          document.getElementById('tfBrand').value
+        );
+        tfPriceEl.value = sug.price;
+        if (sug.reason) {
+          tfHintEl.textContent = `По базе: ${sug.reason}`;
+          tfHintEl.classList.remove('hidden');
+        } else {
+          tfHintEl.classList.add('hidden');
+        }
+      };
+      tfPriceEl.addEventListener('input', () => { tfPriceManual = true; tfHintEl.classList.add('hidden'); });
+      ['tfMat', 'tfFinish', 'tfBrand'].forEach(fid => {
+        document.getElementById(fid).addEventListener('input', updateTfPrice);
+        document.getElementById(fid).addEventListener('change', updateTfPrice);
+      });
+      if (!tfPriceManual) updateTfPrice();
+    }
 
     document.getElementById('transitForm').addEventListener('submit', e => {
       e.preventDefault();
@@ -2913,6 +3753,7 @@
         if (target) {
           target.qty += recQty;
           if (t.price > 0) target.price = t.price;
+          clearDismissedDeficit('hw:' + target.id);
         } else {
           state.hardware.unshift({
             id: nextHwId(),
@@ -3003,6 +3844,10 @@
           price: t.price,
           lastDried: '',
           lastUsed: todayIso(),
+          createdAt: todayIso(),
+          firstUsed: '',
+          totalConsumed: 0,
+          printCount: 0,
           flow: '',
           kFactor: '',
           note: `Принято ${todayIso()}`
@@ -3013,6 +3858,7 @@
       } else {
         t.qty -= recQty;
       }
+      clearDismissedDeficit(normKey(t.mat, t.finish, t.color));
       logAction('receive', `Принято ${recQty} шт. ${t.mat} ${t.color} (${net} г)`);
       saveState();
       closeModal();
@@ -3038,7 +3884,7 @@
     const byMat = new Map();
     state.history.forEach(h => {
       const matchMonth = activeMonth === 'ALL' ? true : (h.month === activeMonth);
-      if (!matchMonth || (h.type !== 'deduct' && h.type !== 'calc')) return;
+      if (!matchMonth || (h.type !== 'deduct' && h.type !== 'calc' && h.type !== 'weigh')) return;
       if (h.mat === 'Фурнитура' || h.hwQty > 0) {
         monthHwQty += h.hwQty || 0;
         monthHwCost += h.cost || 0;
@@ -3219,9 +4065,10 @@
 
     document.getElementById('btnExportCsv').addEventListener('click', () => {
       const escCsv = v => `"${String(v).replace(/"/g, '""')}"`;
-      const header = 'ID,Материал,Фактура,Цвет,Бренд,Нетто_г,Резерв_г,Номинал_г,Тара_г,Порог_г,Цена_KZT,Сушка,Flow,K,Примечание';
+      const header = 'ID,Материал,Фактура,Цвет,Бренд,Нетто_г,Резерв_г,Номинал_г,Тара_г,Порог_г,Списано_г,Печатей,Цена_KZT,Сушка,Flow,K,Примечание';
       const rows = state.spools.map(s => [
-        s.id, s.mat, s.finish, s.color, s.brand, s.net, s.reserved || 0, s.initial, s.tare, s.min, s.price,
+        s.id, s.mat, s.finish, s.color, s.brand, s.net, s.reserved || 0, s.initial, s.tare, s.min,
+        Number(s.totalConsumed) || 0, Number(s.printCount) || 0, s.price,
         s.lastDried || '', s.flow || '', s.kFactor || '', s.note || ''
       ].map(escCsv).join(','));
       const hwSection = state.hardware.length ? [
@@ -3244,6 +4091,7 @@
         if (!Array.isArray(parsed.spools)) throw new Error('bad');
         pushUndoSnapshot();
         state = sanitizeState(parsed);
+        analyticsCacheSig = '';
         saveState();
         closeModal();
         renderActiveView();
@@ -3302,7 +4150,16 @@
     if (cloudCfg.autoSync) pullFromCloud(true);
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !currentUser || !cloudCfg.autoSync || isSyncing || isPulling) return;
+    if (!currentUser || !cloudCfg.autoSync) return;
+    if (document.visibilityState === 'hidden') {
+      if (syncDebounceTimer && navigator.onLine !== false) {
+        clearTimeout(syncDebounceTimer);
+        syncDebounceTimer = null;
+        pushToCloud({ silent: true, force: false });
+      }
+      return;
+    }
+    if (document.visibilityState !== 'visible' || isSyncing || isPulling) return;
     if (isDirty || syncDebounceTimer) {
       scheduleCloudPush();
       return;
@@ -3395,6 +4252,44 @@
   document.getElementById('stockTabFil').addEventListener('click', () => { stockMode = 'filament'; renderStock(); });
   document.getElementById('stockTabHw').addEventListener('click', () => { stockMode = 'hardware'; renderStock(); });
   document.getElementById('stockTabArch').addEventListener('click', () => { stockMode = 'archive'; renderStock(); });
+  document.getElementById('stockTabStats').addEventListener('click', () => { stockMode = 'stats'; renderStock(); });
+  document.getElementById('stockSortSelect').addEventListener('change', e => {
+    const val = e.target.value;
+    if (stockMode === 'filament') uiPrefs.stockSortFil = val;
+    else if (stockMode === 'hardware') uiPrefs.stockSortHw = val;
+    else if (stockMode === 'archive') uiPrefs.stockSortArch = val;
+    saveUiPrefs();
+    renderStock();
+  });
+  document.querySelectorAll('.tr-mat-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      transitFilterMat = btn.dataset.trMat;
+      renderTransit();
+    });
+  });
+  document.getElementById('transitSortSelect').addEventListener('change', e => {
+    uiPrefs.transitSort = e.target.value;
+    saveUiPrefs();
+    renderTransit();
+  });
+  document.getElementById('dismissAllDeficitsBtn').addEventListener('click', () => {
+    const keys = [
+      ...getDeficitGroups().map(g => g.key),
+      ...getHwDeficits().map(h => 'hw:' + h.id)
+    ];
+    if (!keys.length) return;
+    pushUndoSnapshot();
+    state.dismissedDeficits = Array.from(new Set([...(state.dismissedDeficits || []), ...keys]));
+    saveState();
+    renderBuy();
+    showToast('Уведомления о дефиците скрыты', true);
+  });
+  document.getElementById('restoreDeficitsBtn').addEventListener('click', () => {
+    state.dismissedDeficits = [];
+    saveState();
+    renderBuy();
+    showToast('Скрытые уведомления восстановлены');
+  });
   document.querySelectorAll('.arch-mat-chip').forEach(btn => {
     btn.addEventListener('click', () => {
       archFilterMat = btn.dataset.archMat;
@@ -3410,10 +4305,11 @@
   document.getElementById('copyBuyListBtn').addEventListener('click', () => {
     const lines = [];
     if (buyFilterPlatform === 'ALL') {
-      getDeficitGroups().forEach(g => {
+      const dismissed = new Set(state.dismissedDeficits || []);
+      getDeficitGroups().filter(g => !dismissed.has(g.key)).forEach(g => {
         lines.push(`[ДЕФИЦИТ] ${g.rep.mat} ${g.rep.finish} ${g.rep.color} (своб. ${g.totalAvail}г)`);
       });
-      getHwDeficits().forEach(h => {
+      getHwDeficits().filter(h => !dismissed.has('hw:' + h.id)).forEach(h => {
         lines.push(`[ДЕФИЦИТ ФУРНИТУРА] ${h.name} (ост. ${h.qty} шт., порог ${h.min} шт.)`);
       });
     }
@@ -3455,6 +4351,7 @@
     if (!undoSnapshot) return;
     state = undoSnapshot;
     undoSnapshot = null;
+    analyticsCacheSig = '';
     saveState();
     renderActiveView();
     showToast('Действие отменено', false);
@@ -3462,6 +4359,8 @@
 
   // Overview events
   document.getElementById('overviewTransitStrip').addEventListener('click', e => {
+    const togBtn = e.target.closest('button[data-ov-transit-toggle]');
+    if (togBtn) { ovTransitExpanded = !ovTransitExpanded; renderOverview(); return; }
     const recBtn = e.target.closest('button[data-ov-receive]');
     if (recBtn) { openReceiveModal(recBtn.dataset.ovReceive); return; }
     const jump = e.target.closest('button[data-jump-tab]');
@@ -3539,6 +4438,48 @@
   document.getElementById('filterLowOnly').addEventListener('click', () => { stockFilterLow = !stockFilterLow; renderStock(); });
   document.getElementById('filterStaleOnly').addEventListener('click', () => { stockFilterStale = !stockFilterStale; renderStock(); });
 
+  function handleForecastAction(action, key) {
+    const an = computeConsumptionAnalytics();
+    const r = an.recommendations.find(x => x.key === key) || an.topGroups.find(x => x.key === key);
+    if (!r) return;
+    if (action === 'stat-to-buy') {
+      pushUndoSnapshot();
+      state.toBuy.unshift({
+        id: 'B-' + Date.now(),
+        kind: 'filament',
+        priority: (r.estDaysLeft !== null && r.estDaysLeft <= 7) ? 'high' : 'med',
+        platform: 'Pinduoduo',
+        mat: r.mat,
+        finish: r.finish,
+        color: r.color,
+        hex: safeHex(r.hex),
+        brand: r.brand || 'Склад',
+        cnQuery: '',
+        qty: 1,
+        price: r.suggestedPrice || 2200,
+        note: r.estDaysLeft !== null ? `Впрок (~${r.gramsPerWeek} г/нед, хватит на ${r.estDaysLeft} дн.)` : 'Впрок по расходу'
+      });
+      logAction('buy', `В план впрок: ${r.mat} ${r.color} (${fmtNum(r.suggestedPrice)} ₸)`);
+      saveState();
+      renderActiveView();
+      showToast(`${r.color} добавлен в план закупок`, true);
+    } else if (action === 'stat-order') {
+      openOrderToTransitModal({
+        kind: 'filament',
+        mat: r.mat,
+        finish: r.finish,
+        color: r.color,
+        hex: r.hex,
+        brand: r.brand || 'Lan Bo Da Yin',
+        qty: 1,
+        gramsPerRoll: 1000,
+        price: r.suggestedPrice || 2200,
+        platform: 'Pinduoduo',
+        note: r.estDaysLeft !== null ? `Закупка впрок (~${r.gramsPerWeek} г/нед)` : 'Закупка впрок'
+      });
+    }
+  }
+
   document.getElementById('stockList').addEventListener('click', e => {
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
@@ -3588,6 +4529,8 @@
         renderActiveView();
         showToast('Запись удалена из архива', true);
       });
+    } else if (action === 'stat-to-buy' || action === 'stat-order') {
+      handleForecastAction(action, btn.dataset.key);
     }
   });
 
@@ -3623,6 +4566,16 @@
         renderActiveView();
         showToast('Удалено из плана закупок', true);
       });
+    } else if (action === 'dismiss-deficit') {
+      const key = btn.dataset.key;
+      if (!key) return;
+      pushUndoSnapshot();
+      state.dismissedDeficits = Array.from(new Set([...(state.dismissedDeficits || []), key]));
+      saveState();
+      renderBuy();
+      showToast('Уведомление скрыто', true);
+    } else if (action === 'stat-to-buy' || action === 'stat-order') {
+      handleForecastAction(action, btn.dataset.key);
     }
   });
 
@@ -3650,6 +4603,16 @@
     }
   });
 
+  document.addEventListener('click', e => {
+    const ldBtn = e.target.closest('button[data-lead-days]');
+    if (!ldBtn) return;
+    const days = Number(ldBtn.dataset.leadDays) === 30 ? 30 : 21;
+    uiPrefs.deliveryLeadDays = days;
+    saveUiPrefs();
+    renderActiveView();
+    showToast(`Горизонт прогноза Pinduoduo: ${days} дн.`);
+  });
+
   // Calculator events
   document.getElementById('calcPresetSelect').addEventListener('change', e => {
     const pid = e.target.value;
@@ -3664,6 +4627,7 @@
       hardware: clone(p.hardware),
       hours: p.hours,
       hourRate: p.hourRate,
+      amortRate: Number.isFinite(Number(p.amortRate)) ? p.amortRate : 100,
       scrapPct: Number.isFinite(Number(p.scrapPct)) ? p.scrapPct : 5,
       markup: p.markup
     };
@@ -3685,6 +4649,7 @@
       hardware: clone(state.calc.hardware),
       hours: state.calc.hours,
       hourRate: state.calc.hourRate,
+      amortRate: state.calc.amortRate,
       scrapPct: state.calc.scrapPct,
       markup: state.calc.markup
     };
@@ -3715,10 +4680,11 @@
     saveState();
   });
 
-  ['calcHours', 'calcHourRate', 'calcScrap', 'calcQty', 'calcMarkup'].forEach(id => {
+  ['calcHours', 'calcHourRate', 'calcAmortRate', 'calcScrap', 'calcQty', 'calcMarkup'].forEach(id => {
     document.getElementById(id).addEventListener('input', () => {
       state.calc.hours = Math.max(0, Number(document.getElementById('calcHours').value) || 0);
       state.calc.hourRate = Math.max(0, Number(document.getElementById('calcHourRate').value) || 0);
+      state.calc.amortRate = Math.max(0, Number(document.getElementById('calcAmortRate').value) || 0);
       state.calc.scrapPct = Math.max(0, Math.min(90, Number(document.getElementById('calcScrap').value) || 0));
       state.calc.qty = Math.max(1, Math.round(Number(document.getElementById('calcQty').value) || 1));
       state.calc.markup = Math.max(0, Number(document.getElementById('calcMarkup').value) || 0);
@@ -3858,7 +4824,7 @@
         const actual = Math.min(sp.net, need);
         const cost = actual * spoolCostPerGram(sp);
         sp.net = Math.max(0, sp.net - need);
-        sp.lastUsed = todayIso();
+        recordSpoolConsumption(sp, actual);
         if (sp.reserved > 0) sp.reserved = Math.max(0, sp.reserved - actual);
         actualGrams += actual;
         if (actual > 0) {
