@@ -604,8 +604,10 @@ input[type="number"] { -moz-appearance: textfield; }
 /* Detailed Cards Grid */
 .cards-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
 @media (min-width: 700px) {
@@ -625,6 +627,9 @@ input[type="number"] { -moz-appearance: textfield; }
   justify-content: space-between;
   gap: 10px;
   box-shadow: var(--shadow);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .card.card-deficit {
@@ -1763,4 +1768,22 @@ button:disabled {
   justify-content: center;
   min-height: 32px;
   font-size: 11.5px;
+}
+
+/* v5.7: Strict mobile width guard for cards & transit rows */
+.tab-view,
+.container {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.transit-track-row {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
