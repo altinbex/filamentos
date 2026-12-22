@@ -131,7 +131,6 @@
         <div class="ov-actions-row">
           <select id="ovSortSelect" class="select ov-sort-select" aria-label="Сортировка обзора">
             <option value="default">↕ Порядок</option>
-            <option value="deficit">↕ Дефицит ↑</option>
             <option value="net-asc">↕ Остаток ↑</option>
             <option value="net-desc">↕ Остаток ↓</option>
             <option value="alpha">↕ А–Я</option>
@@ -165,23 +164,25 @@
     <!-- TAB 1: STOCK -->
     <section id="view-stock" class="tab-view hidden">
       <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap;">
-        <div class="seg-group" role="tablist" aria-label="Раздел склада">
+        <div class="seg-group stock-seg-scroll no-scrollbar" role="tablist" aria-label="Раздел склада">
           <button id="stockTabFil" type="button" class="seg-btn active">Пластик <span id="stockFilCount" class="text-11 text-muted tabular"></span></button>
           <button id="stockTabHw" type="button" class="seg-btn">
             Фурнитура <span id="stockHwCount" class="text-11 text-muted tabular"></span>
             <span id="stockHwLowDot" class="status-dot dot-low hidden" title="Есть дефицит фурнитуры"></span>
           </button>
           <button id="stockTabArch" type="button" class="seg-btn">Архив <span id="stockArchCount" class="text-11 text-muted tabular"></span></button>
+          <button id="stockTabStats" type="button" class="seg-btn">Статистика</button>
         </div>
         <button id="addSpoolBtn" type="button" class="btn btn-sm btn-brand shrink-0">+ Катушка</button>
         <button id="addHwBtn" type="button" class="btn btn-sm btn-brand shrink-0 hidden">+ Фурнитура</button>
       </div>
 
-      <div class="flex gap-2 mb-2">
-        <div class="input-search-wrap">
+      <div id="stockSearchRow" class="stock-search-sort-row mb-2">
+        <div class="input-search-wrap flex-1">
           <svg class="input-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <input id="stockSearch" type="search" placeholder="Поиск цвета, бренда, ID, заметки..." class="input" />
         </div>
+        <select id="stockSortSelect" class="select stock-sort-select" aria-label="Сортировка склада"></select>
       </div>
 
       <div id="stockFilFilters" class="chip-row no-scrollbar mb-2">
@@ -223,8 +224,26 @@
       </div>
 
       <div id="autoDeficitBlock" class="hidden" style="margin-bottom:14px;">
-        <p class="section-heading mb-2" style="color:var(--rose);">Заканчивается на складе (общий остаток ниже порога)</p>
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <p class="section-heading" style="color:var(--rose); margin:0;">Заканчивается на складе (ниже порога)</p>
+          <button id="dismissAllDeficitsBtn" type="button" class="btn btn-xs btn-outline" title="Скрыть все уведомления" style="min-height:26px; padding:2px 8px; font-size:11px;">✕ Скрыть</button>
+        </div>
         <div id="autoDeficitList" class="cards-grid"></div>
+      </div>
+
+      <div id="dismissedDeficitsBar" class="hidden mb-2">
+        <button id="restoreDeficitsBtn" type="button" class="btn btn-xs btn-outline" style="font-size:11px; min-height:28px;">Показать скрытые уведомления</button>
+      </div>
+
+      <div id="buyForecastBlock" class="hidden" style="margin-bottom:14px;">
+        <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap;">
+          <p class="section-heading" style="color:var(--amber); margin:0;">Совет закупить впрок (по скорости расхода)</p>
+          <div class="seg-group" role="group" aria-label="Срок доставки Pinduoduo">
+            <button type="button" data-lead-days="21" class="seg-btn seg-btn-xs lead-days-btn">21 дн.</button>
+            <button type="button" data-lead-days="30" class="seg-btn seg-btn-xs lead-days-btn">30 дн.</button>
+          </div>
+        </div>
+        <div id="buyForecastList" class="cards-grid"></div>
       </div>
 
       <div>
@@ -244,7 +263,26 @@
           <h2 style="margin:0; font-size:15px;">Заказы в пути</h2>
           <p class="text-11 text-muted" style="margin:2px 0 0;">Полная или частичная приёмка на склад в 1 клик</p>
         </div>
-        <button id="addTransitBtn" type="button" class="btn btn-sm btn-sky">+ Заказ</button>
+        <button id="addTransitBtn" type="button" class="btn btn-sm btn-sky shrink-0">+ Заказ</button>
+      </div>
+      <div class="ov-toolbar ov-toolbar-stacked mb-2">
+        <div id="transitMatChips" class="chip-row no-scrollbar ov-chips-row">
+          <button type="button" data-tr-mat="ALL" class="chip chip-xs tr-mat-chip active">Все</button>
+          <button type="button" data-tr-mat="PLA" class="chip chip-xs tr-mat-chip">PLA</button>
+          <button type="button" data-tr-mat="PETG" class="chip chip-xs tr-mat-chip">PETG</button>
+          <button type="button" data-tr-mat="TPU" class="chip chip-xs tr-mat-chip">TPU</button>
+          <button type="button" data-tr-mat="HW" class="chip chip-xs tr-mat-chip">Фурнитура</button>
+        </div>
+        <div class="ov-actions-row">
+          <select id="transitSortSelect" class="select ov-sort-select" aria-label="Сортировка заказов в пути">
+            <option value="default">↕ Порядок</option>
+            <option value="eta-asc">↕ Прибытие ↑ (ближайшие)</option>
+            <option value="eta-desc">↕ Прибытие ↓ (дальние)</option>
+            <option value="price-asc">↕ Цена ↑</option>
+            <option value="price-desc">↕ Цена ↓</option>
+            <option value="alpha">↕ А–Я</option>
+          </select>
+        </div>
       </div>
       <div id="transitList" class="cards-grid"></div>
     </section>
@@ -294,15 +332,19 @@
           <div id="calcHwRows" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
 
-        <!-- 3. Time, Amortization, Scrap, Markup -->
-        <div class="divider form-grid-4">
+        <!-- 3. Time, Electricity, Printer/Nozzle Amortization, Scrap, Markup -->
+        <div class="divider calc-params-grid">
           <div>
             <label class="field-label" for="calcHours">Время (ч)</label>
             <input id="calcHours" type="number" inputmode="decimal" step="0.5" min="0" class="input" />
           </div>
           <div>
-            <label class="field-label" for="calcHourRate">Свет + износ (₸/ч)</label>
+            <label class="field-label" for="calcHourRate">Свет (₸/ч)</label>
             <input id="calcHourRate" type="number" inputmode="numeric" step="10" min="0" class="input" />
+          </div>
+          <div>
+            <label class="field-label" for="calcAmortRate">Амортизация (₸/ч)</label>
+            <input id="calcAmortRate" type="number" inputmode="numeric" step="10" min="0" class="input" title="Износ принтера, сопла, стола и ремней в час" />
           </div>
           <div>
             <label class="field-label" for="calcScrap">Брак (%)</label>
