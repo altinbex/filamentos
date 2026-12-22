@@ -4923,8 +4923,7 @@
       `Цена продажи (1 шт.): ${fmtNum(sellUnit)} ₸`,
       `Итого партия (${qty} шт.): расход ${fmtNum(totalGramsUnit * qty)} г · себест. ${fmtNum(batchCost)} ₸ · сумма ${fmtNum(batchSell)} ₸ · прибыль +${fmtNum(batchProfit)} ₸`
     );
-    copyText(lines.join('
-'), 'Смета скопирована в буфер');
+    copyText(lines.join('\n'), 'Смета скопирована в буфер');
   });
 
   document.getElementById('calcReserveBtn').addEventListener('click', () => {
