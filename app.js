@@ -4,7 +4,7 @@
 
   // Опционально: вставьте сюда ваш URL веб-приложения Google Apps Script (/exec),
   // чтобы не вводить его на телефоне и ПК вручную.
-  const DEFAULT_SCRIPT_URL = 'script.google.com/macros/s/AKfycbxI-ab5gNiQgMfzgq_o6a0xu1BMJd-3ndMNwwWPRexMmVkmDrojdG3p45_n_fjHdAI9wQ/exec';
+  const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxmiOs1UIZJ3Bsr3IwQsY6ab2TlyZiB-82SKrfRmoMEz9kJmyM8YUpYVoKsfao7egItag/exec';
 
   const STORAGE_KEY = 'filament_os_state_v2';
   const LEGACY_KEY = 'filament_os_state_v1';
