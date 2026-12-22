@@ -1,4 +1,4 @@
-/* FilamentOS v5.6 — Full Sync Polish: Weigh Validation & History, Dismissed Deficits Sync, Sheets/CSV Stats, Cache Invalidation */
+/* FilamentOS v5.8 — Brand Rating in Statistics, Copy Estimate in Calculator, 10s Fetch Timeout & Audit Polish */
 (() => {
   'use strict';
 
@@ -309,7 +309,7 @@
     rawSpools.forEach((s, idx) => {
       if (!s || typeof s !== 'object') return;
       const net = Math.max(0, Number(s.net) || 0);
-      const initial = Math.max(net, Math.max(100, Number(s.initial) || 1000));
+      const initial = Math.max(100, Number(s.initial) || 1000);
       let id = String(s.id || `F-${String(idx + 1).padStart(2, '0')}`).trim();
       if (!id || seenIds.has(id)) {
         id = nextSpoolIdFromList(spools);
@@ -569,7 +569,7 @@
     return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?.*)?$/.test(String(url || '').trim());
   }
 
-  async function callSheetsApi(payload, { keepalive = false } = {}) {
+  async function callSheetsApi(payload, { keepalive = false, timeoutMs = 10000 } = {}) {
     const url = getScriptUrl();
     if (!url) throw new Error('NO_SCRIPT_URL');
     const bodyStr = JSON.stringify(payload);
@@ -580,16 +580,26 @@
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: bodyStr
     };
+    let ctrl = null;
+    let timer = null;
     if (keepalive && bodyStr.length < 60000) {
       opts.keepalive = true;
+    } else if (typeof AbortController !== 'undefined' && timeoutMs > 0) {
+      ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      timer = setTimeout(() => ctrl.abort(), timeoutMs);
     }
-    const res = await fetch(url, opts);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const text = await res.text();
     try {
-      return JSON.parse(text);
-    } catch (e) {
-      throw new Error('INVALID_JSON');
+      const res = await fetch(url, opts);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        throw new Error('INVALID_JSON');
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -1397,6 +1407,45 @@
       }))
       .sort((a, b) => b.grams - a.grams);
 
+    // Brand rating summary from Archive (quality stars, avg price/g, spool count)
+    const brandMap = new Map();
+    (state.archive || []).forEach(a => {
+      const rawBrand = String(a.brand || '').trim() || 'Без бренда';
+      const bKey = normPart(rawBrand);
+      if (!brandMap.has(bKey)) {
+        brandMap.set(bKey, {
+          brand: rawBrand,
+          count: 0,
+          ratingSum: 0,
+          priceSum: 0,
+          cpgSum: 0,
+          consumedSum: 0,
+          mats: new Set()
+        });
+      }
+      const b = brandMap.get(bKey);
+      const init = Math.max(100, Number(a.initial) || 1000);
+      const price = Math.max(0, Number(a.price) || 0);
+      b.count += 1;
+      b.ratingSum += Math.max(1, Math.min(5, Number(a.rating) || 4));
+      b.priceSum += price;
+      b.cpgSum += price / init;
+      b.consumedSum += Math.max(Number(a.totalConsumed) || 0, init);
+      if (a.mat) b.mats.add(a.mat);
+    });
+
+    const brandRatings = Array.from(brandMap.values())
+      .map(b => ({
+        brand: b.brand,
+        count: b.count,
+        avgRating: Number((b.ratingSum / b.count).toFixed(1)),
+        avgPrice: Math.round(b.priceSum / b.count),
+        avgCpg: Number((b.cpgSum / b.count).toFixed(2)),
+        consumedGrams: b.consumedSum,
+        mats: Array.from(b.mats)
+      }))
+      .sort((a, b) => (b.avgRating - a.avgRating) || (b.count - a.count) || (a.avgCpg - b.avgCpg));
+
     analyticsCacheSig = sig;
     analyticsCacheVal = {
       totalConsumed,
@@ -1406,7 +1455,8 @@
       matBreakdown,
       leadDays,
       topGroups,
-      recommendations
+      recommendations,
+      brandRatings
     };
     return analyticsCacheVal;
   }
@@ -1649,10 +1699,16 @@
 
     // Overview Transit Strip: filtered by ovFilterMat & grouped by material + ETA countdown
     const transitStrip = document.getElementById('overviewTransitStrip');
-    const filteredTransit = state.transit.filter(t => {
-      if (ovFilterMat === 'ALL') return true;
-      return t.kind !== 'hardware' && t.mat === ovFilterMat;
-    });
+    const filteredTransit = state.transit
+      .filter(t => {
+        if (ovFilterMat === 'ALL') return true;
+        return t.kind !== 'hardware' && t.mat === ovFilterMat;
+      })
+      .sort((a, b) => {
+        const da = getDaysUntilEta(a.eta);
+        const db = getDaysUntilEta(b.eta);
+        return (da === null ? 99999 : da) - (db === null ? 99999 : db);
+      });
 
     if (!filteredTransit.length) {
       transitStrip.classList.add('hidden');
@@ -1952,6 +2008,39 @@
               `).join('')}
             </div>
           ` : `<div class="text-xs text-muted">Данные появятся после первых списаний.</div>`}
+        </div>
+
+        <div class="card">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-sm font-bold">Рейтинг брендов (по архиву)</span>
+            <span class="text-11 text-muted">${an.brandRatings.length ? an.brandRatings.length + ' бренд.' : ''}</span>
+          </div>
+          ${an.brandRatings.length ? `
+            <div style="display:flex; flex-direction:column; gap:7px;">
+              ${an.brandRatings.map((b, idx) => {
+                const fullStars = Math.round(b.avgRating);
+                const stars = '★'.repeat(fullStars) + '☆'.repeat(Math.max(0, 5 - fullStars));
+                return `
+                  <div class="flex items-center justify-between gap-2 text-xs" style="padding:7px 9px; border-radius:9px; background:var(--surface-2);">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-15">
+                        <span class="text-11 text-muted font-bold">#${idx + 1}</span>
+                        <span class="font-bold truncate">${esc(b.brand)}</span>
+                        <span class="text-11 text-muted shrink-0">(${b.count} шт.)</span>
+                      </div>
+                      <div class="text-11 text-muted" style="margin-top:2px;">
+                        ${b.mats.length ? esc(b.mats.join(', ')) + ' · ' : ''}~${fmtNum(b.avgPrice)} ₸ (${b.avgCpg.toFixed(2)} ₸/г) · ${(b.consumedGrams / 1000).toFixed(1)} кг
+                      </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="arch-stars" title="Средняя оценка: ${b.avgRating}/5">${stars}</div>
+                      <div class="text-11 font-bold tabular" style="color:#fbbf24;">${b.avgRating.toFixed(1)} / 5</div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `<div class="text-xs text-muted">Оценивайте катушки при переносе в «Архив» — здесь автоматически соберётся рейтинг производителей по качеству и цене за грамм.</div>`}
         </div>
       </div>
     `;
@@ -3163,7 +3252,7 @@
         return;
       }
       const net = Math.max(0, Number(document.getElementById('sfNet').value) || 0);
-      const initial = s ? Math.max(s.initial || 1000, net) : Math.max(1000, net);
+      const initial = s ? Math.max(100, Number(s.initial) || 1000) : Math.max(1000, net);
       const obj = {
         id: newId,
         mat: document.getElementById('sfMat').value,
@@ -4119,6 +4208,7 @@
       openConfirmModal('Сбросить всю базу?', 'Все текущие остатки, заказы, пресеты и журнал будут заменены на стартовый набор.', 'Сбросить', () => {
         pushUndoSnapshot();
         state = clone(DEFAULT_STATE);
+        analyticsCacheSig = '';
         saveState();
         renderActiveView();
         showToast('Стартовые данные восстановлены', true);
@@ -4195,6 +4285,7 @@
     saveCloudCfg();
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
     state = clone(DEFAULT_STATE);
+    analyticsCacheSig = '';
     undoSnapshot = null;
     isDirty = false;
     setLastSyncedTs(0);
@@ -4769,6 +4860,71 @@
       saveState();
       renderCalc();
     }
+  });
+
+  document.getElementById('calcCopyEstimateBtn').addEventListener('click', () => {
+    const c = state.calc;
+    const qty = Math.max(1, Number(c.qty) || 1);
+    const title = (c.projectName || 'Проект 3D-печати').trim();
+    const filLines = [];
+    let plasticCost = 0;
+    let totalGramsUnit = 0;
+    c.filaments.forEach(row => {
+      const sp = state.spools.find(s => s.id === row.spoolId);
+      const g = Math.max(0, Number(row.grams) || 0);
+      if (g <= 0) return;
+      totalGramsUnit += g;
+      const cost = sp ? g * spoolCostPerGram(sp) : 0;
+      plasticCost += cost;
+      const label = sp ? `${sp.mat} ${sp.color} (${sp.brand})` : 'Пластик';
+      filLines.push(`  • ${label}: ${fmtNum(g)} г — ${fmtNum(cost)} ₸`);
+    });
+
+    const hwLines = [];
+    let hwCost = 0;
+    c.hardware.forEach(h => {
+      const hq = Math.max(0, Number(h.qty) || 0);
+      const hp = Math.max(0, Number(h.price) || 0);
+      if (hq <= 0) return;
+      const cost = hq * hp;
+      hwCost += cost;
+      hwLines.push(`  • ${h.name || 'Фурнитура'}: ${hq} шт. × ${fmtNum(hp)} ₸ = ${fmtNum(cost)} ₸`);
+    });
+
+    const hoursVal = Math.max(0, Number(c.hours) || 0);
+    const elecRate = Math.max(0, Number(c.hourRate) || 0);
+    const amortRate = Math.max(0, Number(c.amortRate) || 0);
+    const elecCost = hoursVal * elecRate;
+    const amortCost = hoursVal * amortRate;
+    const machineCost = elecCost + amortCost;
+    const scrapPct = Number.isFinite(Number(c.scrapPct)) ? Math.max(0, Number(c.scrapPct)) : 0;
+    const unitCost = (plasticCost + machineCost) * (1 + scrapPct / 100) + hwCost;
+    const markup = Math.max(0, Number(c.markup) || 0);
+    const sellUnit = unitCost * (1 + markup / 100);
+    const batchCost = unitCost * qty;
+    const batchSell = sellUnit * qty;
+    const batchProfit = batchSell - batchCost;
+
+    const lines = [
+      `СМЕТА: ${title} (партия ${qty} шт.)`,
+      '',
+      `1. Пластик (1 шт. — ${fmtNum(totalGramsUnit)} г / ${fmtNum(plasticCost)} ₸):`,
+      ...(filLines.length ? filLines : ['  • Не указан']),
+      ''
+    ];
+    if (hwLines.length) {
+      lines.push(`2. Фурнитура (1 шт. — ${fmtNum(hwCost)} ₸):`, ...hwLines, '');
+    }
+    lines.push(
+      `Печать: ${hoursVal} ч · Свет ${fmtNum(elecCost)} ₸ + Амортизация ${fmtNum(amortCost)} ₸ = ${fmtNum(machineCost)} ₸`,
+      `Брак: ${scrapPct}% · Наценка: ${markup}%`,
+      '',
+      `Себестоимость (1 шт.): ${fmtNum(unitCost)} ₸`,
+      `Цена продажи (1 шт.): ${fmtNum(sellUnit)} ₸`,
+      `Итого партия (${qty} шт.): расход ${fmtNum(totalGramsUnit * qty)} г · себест. ${fmtNum(batchCost)} ₸ · сумма ${fmtNum(batchSell)} ₸ · прибыль +${fmtNum(batchProfit)} ₸`
+    );
+    copyText(lines.join('
+'), 'Смета скопирована в буфер');
   });
 
   document.getElementById('calcReserveBtn').addEventListener('click', () => {
