@@ -1,4 +1,4 @@
-/* FilamentOS v5.8 — Brand Rating in Statistics, Copy Estimate in Calculator, 10s Fetch Timeout & Audit Polish */
+/* FilamentOS v5.9 — Mobile Card Width Fix, Archive daysUsed & High-Usage Forecast, Auto-Migrate Default Script URL */
 (() => {
   'use strict';
 
@@ -244,6 +244,8 @@
       const ms = new Date(endIso + 'T00:00:00').getTime() - new Date(startIso + 'T00:00:00').getTime();
       if (Number.isFinite(ms)) daysActive = Math.max(1, Math.floor(ms / 86400000) + 1);
     }
+    const storedDays = Math.max(0, Math.round(Number(s.daysUsed) || 0));
+    if (storedDays > daysActive) daysActive = storedDays;
     const hasMinBase = daysActive >= 3;
     const gramsPerDay = hasMinBase && consumed > 0 ? Number((consumed / daysActive).toFixed(1)) : 0;
     const gramsPerWeek = gramsPerDay > 0 ? Math.round(gramsPerDay * 7) : 0;
@@ -539,19 +541,34 @@
   }
 
   function loadCloudCfg() {
+    const defUrl = String(DEFAULT_SCRIPT_URL || '').trim();
     try {
       const raw = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}');
-      return {
-        scriptUrl: String(raw.scriptUrl || DEFAULT_SCRIPT_URL || '').trim(),
+      let scriptUrl = String(raw.scriptUrl || defUrl || '').trim();
+      let appliedDefaultUrl = String(raw.appliedDefaultUrl || '').trim();
+      let migrated = false;
+      if (defUrl && appliedDefaultUrl !== defUrl) {
+        scriptUrl = defUrl;
+        appliedDefaultUrl = defUrl;
+        migrated = true;
+      }
+      const cfg = {
+        scriptUrl,
+        appliedDefaultUrl,
         sessionToken: String(raw.sessionToken || '').trim(),
         user: String(raw.user || '').trim(),
         autoSync: raw.autoSync !== false,
         lastSyncText: String(raw.lastSyncText || ''),
         lastSyncedUpdatedAt: Math.max(0, Number(raw.lastSyncedUpdatedAt) || 0)
       };
+      if (migrated) {
+        try { localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
+      }
+      return cfg;
     } catch (e) {
       return {
-        scriptUrl: String(DEFAULT_SCRIPT_URL || '').trim(),
+        scriptUrl: defUrl,
+        appliedDefaultUrl: defUrl,
         sessionToken: '',
         user: '',
         autoSync: true,
@@ -1295,7 +1312,7 @@
 
   function computeConsumptionAnalytics() {
     const leadDaysPref = Number(uiPrefs.deliveryLeadDays) === 30 ? 30 : 21;
-    const sig = `${state.updatedAt || 0}|${leadDaysPref}|${(state.spools || []).length}|${(state.archive || []).length}|${(state.transit || []).length}`;
+    const sig = `${todayIso()}|${state.updatedAt || 0}|${leadDaysPref}|${(state.spools || []).length}|${(state.archive || []).length}|${(state.transit || []).length}`;
     if (analyticsCacheVal && analyticsCacheSig === sig) {
       return analyticsCacheVal;
     }
@@ -1393,11 +1410,20 @@
     const totalGramsPerWeek = Math.round(totalGramsPerDay * 7);
 
     const recommendations = groups
-      .filter(g => g.hasMinBase && g.totalConsumed >= 100 && (
-        (g.estDaysLeft !== null && g.estDaysLeft <= leadDays) ||
-        (g.gramsPerDay > 0 && g.effectiveStock < Math.max(400, g.minNeed * 1.4))
-      ))
-      .sort((a, b) => (a.estDaysLeft ?? 999) - (b.estDaysLeft ?? 999));
+      .map(g => {
+        const normalMatch = g.hasMinBase && g.totalConsumed >= 100 && (
+          (g.estDaysLeft !== null && g.estDaysLeft <= leadDays) ||
+          (g.gramsPerDay > 0 && g.effectiveStock < Math.max(400, g.minNeed * 1.4))
+        );
+        const heavyLowDataMatch = !g.hasMinBase && g.totalConsumed >= 500 && g.effectiveStock < Math.max(g.totalConsumed, g.minNeed * 2);
+        return { ...g, lowDataFallback: !normalMatch && heavyLowDataMatch, _recMatch: normalMatch || heavyLowDataMatch };
+      })
+      .filter(g => g._recMatch)
+      .sort((a, b) => {
+        const da = a.estDaysLeft !== null ? a.estDaysLeft : (a.lowDataFallback ? 15 : 999);
+        const db = b.estDaysLeft !== null ? b.estDaysLeft : (b.lowDataFallback ? 15 : 999);
+        return (da - db) || (b.totalConsumed - a.totalConsumed);
+      });
 
     const matBreakdown = Array.from(matTotals.entries())
       .map(([mat, grams]) => ({
@@ -1973,8 +1999,10 @@
                     <div class="min-w-0">
                       <div class="text-sm font-bold truncate">${esc(r.color)} (${esc(r.mat)} ${esc(r.finish)})</div>
                       <div class="text-11 text-muted">
-                        Расход ~${fmtNum(r.gramsPerWeek)} г/нед · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} ·
-                        <strong style="color:${(r.estDaysLeft ?? 99) <= 7 ? 'var(--rose)' : 'var(--amber)'};">${r.estDaysLeft !== null ? `хватит ~${r.estDaysLeft} дн.` : 'мало запаса'}</strong>
+                        ${r.lowDataFallback
+                          ? `Расход ${fmtNum(r.totalConsumed)} г (стаж ${r.totalDays} дн.) · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:var(--amber);">ходовой — стоит пополнить</strong>`
+                          : `Расход ~${fmtNum(r.gramsPerWeek)} г/нед · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:${(r.estDaysLeft ?? 99) <= 7 ? 'var(--rose)' : 'var(--amber)'};">${r.estDaysLeft !== null ? `хватит ~${r.estDaysLeft} дн.` : 'мало запаса'}</strong>`
+                        }
                       </div>
                       <div class="text-11 text-muted">Ориентир цены: <strong>${fmtNum(r.suggestedPrice)} ₸</strong>${r.priceReason ? ' (' + esc(r.priceReason) + ')' : ''}</div>
                     </div>
@@ -2002,7 +2030,7 @@
                   </div>
                   <div class="text-right tabular shrink-0">
                     <strong>${fmtNum(g.totalConsumed)} г</strong>
-                    <span class="text-11 text-muted">${g.gramsPerWeek > 0 ? ` · ${fmtNum(g.gramsPerWeek)} г/нед` : ''}</span>
+                    <span class="text-11 text-muted">${g.gramsPerWeek > 0 ? ` · ${fmtNum(g.gramsPerWeek)} г/нед` : (g.totalConsumed >= 100 ? ` · стаж ${g.totalDays} дн. (<3 дн.)` : '')}</span>
                   </div>
                 </div>
               `).join('')}
@@ -2397,8 +2425,10 @@
               <div class="min-w-0">
                 <div class="text-sm font-bold truncate">${esc(r.color)} (${esc(r.mat)} ${esc(r.finish)})</div>
                 <div class="text-11 text-muted">
-                  ~${fmtNum(r.gramsPerWeek)} г/нед · Ост. ${fmtNum(r.currentNet)} г ·
-                  <strong style="color:var(--amber);">${r.estDaysLeft !== null ? `хватит ~${r.estDaysLeft} дн.` : 'запас на исходе'}</strong>
+                  ${r.lowDataFallback
+                    ? `Расход ${fmtNum(r.totalConsumed)} г (стаж ${r.totalDays} дн.) · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:var(--amber);">ходовой — стоит пополнить</strong>`
+                    : `~${fmtNum(r.gramsPerWeek)} г/нед · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:var(--amber);">${r.estDaysLeft !== null ? `хватит ~${r.estDaysLeft} дн.` : 'запас на исходе'}</strong>`
+                  }
                 </div>
                 <div class="text-11 text-muted">Цена: <strong>${fmtNum(r.suggestedPrice)} ₸</strong>${r.priceReason ? ' (' + esc(r.priceReason) + ')' : ''}</div>
               </div>
@@ -3284,8 +3314,14 @@
           });
         }
         const prevNet = Number(s.net) || 0;
+        const prevImplied = Math.max(0, (Number(s.initial) || 1000) - prevNet);
+        const deltaConsumed = Math.max(0, prevNet - obj.net);
         Object.assign(s, obj);
-        if (obj.net > prevNet) {
+        if (deltaConsumed > 0) {
+          s.totalConsumed = Math.max(Number(s.totalConsumed) || 0, prevImplied) + deltaConsumed;
+          if (!s.firstUsed) s.firstUsed = s.createdAt || todayIso();
+          s.lastUsed = todayIso();
+        } else if (obj.net > prevNet) {
           clearDismissedDeficit(normKey(obj.mat, obj.finish, obj.color));
         }
         logAction('edit', `Изменена ${obj.id} (${obj.color})`);
@@ -4067,7 +4103,7 @@
             <span class="text-11 text-muted">${cloudCfg.lastSyncText ? 'Синхр. ' + esc(cloudCfg.lastSyncText) : 'Готово'}</span>
           </div>
           <div class="text-11 text-muted">
-            Профиль: <strong>${esc(currentUser || "Altinbek")}</strong>. База и читаемые листы (Склад, Фурнитура, В пути, Докупить, Журнал) хранятся в вашей Google Таблице.
+            Профиль: <strong>${esc(currentUser || "Altinbek")}</strong>. База и читаемые листы (Склад, Фурнитура, В пути, Докупить, Журнал, Архив) хранятся в вашей Google Таблице.
           </div>
           <label class="check-row">
             <input id="cloudAutoChk" type="checkbox" ${cloudCfg.autoSync ? 'checked' : ''} />
@@ -4129,6 +4165,7 @@
         return;
       }
       cloudCfg.scriptUrl = val;
+      cloudCfg.appliedDefaultUrl = String(DEFAULT_SCRIPT_URL || '').trim();
       saveCloudCfg();
       showToast('URL Google Apps Script сохранён');
     });
@@ -4311,6 +4348,7 @@
     }
 
     cloudCfg.scriptUrl = enteredUrl;
+    cloudCfg.appliedDefaultUrl = String(DEFAULT_SCRIPT_URL || '').trim();
     saveCloudCfg();
 
     btn.disabled = true;

@@ -1372,7 +1372,6 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  shrink: 0;
   flex-shrink: 0;
 }
 
@@ -1786,4 +1785,47 @@ button:disabled {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* v5.9: Mobile width fix — flex column under 700px so cards never clip horizontally */
+@media (max-width: 699px) {
+  .cards-grid {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: 10px;
+  }
+  .card {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .card > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .card .flex.items-center.gap-2.min-w-0 {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+  .card .flex.gap-1.shrink-0 {
+    flex-shrink: 1;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .card .flex.items-center.justify-between.text-xs {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .card .badge-pill {
+    white-space: normal;
+    text-align: center;
+  }
+  .card .btn-sm:not(.transit-icon-btn) {
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
 }
