@@ -1,4 +1,4 @@
-/* FilamentOS v6.2 — Strict Rolling 14-28d Window, Archive Remainder Write-Off, Full Undo/HW Tracking, Adaptive Deficit Cards & Chart Auto-Scroll */
+/* FilamentOS v6.3 — Auto-Propagate Filament Rename Across Cart/Transit/Archive/Stats + Edit Buy Plan Cards */
 (() => {
   'use strict';
 
@@ -1595,6 +1595,124 @@
     }
   }
 
+  function countLinkedColorRefs(oldKey) {
+    if (!oldKey) return { buy: 0, transit: 0, archive: 0, usageDays: 0, dismissed: 0, total: 0 };
+    const buy = (state.toBuy || []).filter(b => b.kind !== 'hardware' && normKey(b.mat, b.finish, b.color) === oldKey).length;
+    const transit = (state.transit || []).filter(t => t.kind !== 'hardware' && normKey(t.mat, t.finish, t.color) === oldKey).length;
+    const archive = (state.archive || []).filter(a => normKey(a.mat, a.finish, a.color) === oldKey).length;
+    let usageDays = 0;
+    Object.values(state.usageByDay || {}).forEach(d => {
+      if (d && d.items && d.items[oldKey]) usageDays += 1;
+    });
+    const fcKey = 'fc:' + oldKey;
+    const dismissed = (state.dismissedDeficits || []).filter(k => k === oldKey || k === fcKey).length;
+    return { buy, transit, archive, usageDays, dismissed, total: buy + transit + archive + usageDays + dismissed };
+  }
+
+  function propagateFilamentRename(oldRef, newRef) {
+    const oldKey = normKey(oldRef.mat, oldRef.finish, oldRef.color);
+    const newKey = normKey(newRef.mat, newRef.finish, newRef.color);
+    if (!oldKey || !newKey || oldKey === newKey) {
+      return { buy: 0, transit: 0, archive: 0, usageDays: 0, dismissed: 0, total: 0 };
+    }
+    const newHex = safeHex(newRef.hex, '#94a3b8');
+    let buy = 0;
+    let transit = 0;
+    let archive = 0;
+    let usageDays = 0;
+    let dismissed = 0;
+
+    (state.toBuy || []).forEach(b => {
+      if (b.kind !== 'hardware' && normKey(b.mat, b.finish, b.color) === oldKey) {
+        b.mat = newRef.mat;
+        b.finish = newRef.finish;
+        b.color = newRef.color;
+        b.hex = newHex;
+        buy += 1;
+      }
+    });
+
+    (state.transit || []).forEach(t => {
+      if (t.kind !== 'hardware' && normKey(t.mat, t.finish, t.color) === oldKey) {
+        t.mat = newRef.mat;
+        t.finish = newRef.finish;
+        t.color = newRef.color;
+        t.hex = newHex;
+        transit += 1;
+      }
+    });
+
+    (state.archive || []).forEach(a => {
+      if (normKey(a.mat, a.finish, a.color) === oldKey) {
+        a.mat = newRef.mat;
+        a.finish = newRef.finish;
+        a.color = newRef.color;
+        a.hex = newHex;
+        archive += 1;
+      }
+    });
+
+    if (Array.isArray(state.dismissedDeficits) && state.dismissedDeficits.length) {
+      const fcOld = 'fc:' + oldKey;
+      const fcNew = 'fc:' + newKey;
+      const mapped = state.dismissedDeficits.map(k => {
+        if (k === oldKey) { dismissed += 1; return newKey; }
+        if (k === fcOld) { dismissed += 1; return fcNew; }
+        return k;
+      });
+      if (dismissed > 0) state.dismissedDeficits = Array.from(new Set(mapped));
+    }
+
+    const oldMatGrp = matGroupName(oldRef.mat);
+    const newMatGrp = matGroupName(newRef.mat);
+    Object.values(state.usageByDay || {}).forEach(d => {
+      if (!d || !d.items || !d.items[oldKey]) return;
+      const oldIt = d.items[oldKey];
+      const moveG = Math.max(0, Math.round(Number(oldIt.g) || 0));
+      const moveC = Math.max(0, Math.round(Number(oldIt.c) || 0));
+      if (!d.items[newKey]) {
+        d.items[newKey] = {
+          mat: newRef.mat,
+          finish: newRef.finish,
+          color: newRef.color,
+          hex: newHex,
+          g: moveG,
+          c: moveC
+        };
+      } else {
+        d.items[newKey].mat = newRef.mat;
+        d.items[newKey].finish = newRef.finish;
+        d.items[newKey].color = newRef.color;
+        d.items[newKey].hex = newHex;
+        d.items[newKey].g = Math.round((Number(d.items[newKey].g) || 0) + moveG);
+        d.items[newKey].c = Math.round((Number(d.items[newKey].c) || 0) + moveC);
+      }
+      delete d.items[oldKey];
+      if (oldMatGrp !== newMatGrp && (moveG > 0 || moveC > 0)) {
+        if (!d.m || typeof d.m !== 'object') d.m = {};
+        if (!d.mc || typeof d.mc !== 'object') d.mc = {};
+        const prevOldG = Number(d.m[oldMatGrp]) || 0;
+        const actualMoveG = Math.min(prevOldG, moveG);
+        if (actualMoveG > 0) {
+          d.m[oldMatGrp] = Math.max(0, Math.round(prevOldG - actualMoveG));
+          if (d.m[oldMatGrp] <= 0) delete d.m[oldMatGrp];
+          d.m[newMatGrp] = Math.round((Number(d.m[newMatGrp]) || 0) + actualMoveG);
+        }
+        const prevOldC = Number(d.mc[oldMatGrp]) || 0;
+        const actualMoveC = Math.min(prevOldC, moveC);
+        if (actualMoveC > 0) {
+          d.mc[oldMatGrp] = Math.max(0, Math.round(prevOldC - actualMoveC));
+          if (d.mc[oldMatGrp] <= 0) delete d.mc[oldMatGrp];
+          d.mc[newMatGrp] = Math.round((Number(d.mc[newMatGrp]) || 0) + actualMoveC);
+        }
+      }
+      usageDays += 1;
+    });
+
+    return { buy, transit, archive, usageDays, dismissed, total: buy + transit + archive + usageDays + dismissed };
+  }
+
+
   function computeConsumptionAnalytics() {
     const leadDaysPref = Number(uiPrefs.deliveryLeadDays) === 30 ? 30 : 21;
     const usageDaysCount = state.usageByDay ? Object.keys(state.usageByDay).length : 0;
@@ -3052,10 +3170,11 @@
           <span class="badge badge-other">${esc(b.platform || 'Pinduoduo')}</span>
         </div>
         ${b.note ? `<div class="text-11 text-muted">${esc(b.note)}</div>` : ''}
-        <div class="flex items-center gap-2">
-          <button type="button" data-action="del-buy" data-id="${esc(b.id)}" class="btn btn-sm btn-outline" style="color:var(--rose);" title="Удалить">✕</button>
-          ${b.cnQuery ? `<button type="button" data-action="copy-cn" data-query="${esc(b.cnQuery)}" class="btn btn-sm btn-soft truncate" style="max-width:44%;">CN: ${esc(b.cnQuery)}</button>` : ''}
-          <button type="button" data-action="order-buy" data-id="${esc(b.id)}" class="btn btn-sm btn-brand flex-1">Заказал → В пути</button>
+        ${b.cnQuery ? `<button type="button" data-action="copy-cn" data-query="${esc(b.cnQuery)}" class="btn btn-sm btn-soft transit-track-row truncate" title="Скопировать CN-запрос">🔍 CN: ${esc(b.cnQuery)}</button>` : ''}
+        <div class="transit-actions-row">
+          <button type="button" data-action="del-buy" data-id="${esc(b.id)}" class="btn btn-sm btn-outline transit-icon-btn" style="color:var(--rose);" title="Удалить" aria-label="Удалить">✕</button>
+          <button type="button" data-action="edit-buy" data-id="${esc(b.id)}" class="btn btn-sm btn-outline transit-icon-btn" title="Редактировать" aria-label="Редактировать">✎</button>
+          <button type="button" data-action="order-buy" data-id="${esc(b.id)}" class="btn btn-sm btn-brand transit-receive-btn">Заказал → В пути</button>
         </div>
       </div>
     `;
@@ -3964,6 +4083,12 @@
               <input id="sfHex" type="color" value="${safeHex(src?.hex, '#d94e1f')}" class="input" style="padding:3px; cursor:pointer;" />
             </div>
           </div>
+          ${s ? `
+            <label id="sfRenameSyncRow" class="check-row hidden">
+              <input id="sfRenameSyncChk" type="checkbox" checked />
+              <span id="sfRenameSyncText">Обновить название в корзине, «В пути», «Архиве» и истории</span>
+            </label>
+          ` : ''}
           <div class="form-grid-2">
             <div>
               <label class="field-label" for="sfBrand">Бренд</label>
@@ -4031,6 +4156,47 @@
           renderActiveView();
           showToast('Катушка удалена', true);
         });
+      });
+
+      const origKey = normKey(s.mat, s.finish, s.color);
+      const hasOtherSameKey = state.spools.some(x => x.id !== s.id && normKey(x.mat, x.finish, x.color) === origKey);
+      const renameRow = document.getElementById('sfRenameSyncRow');
+      const renameChk = document.getElementById('sfRenameSyncChk');
+      const renameTxt = document.getElementById('sfRenameSyncText');
+      let renameChkTouched = false;
+      if (renameChk) {
+        renameChk.checked = !hasOtherSameKey;
+        renameChk.addEventListener('change', () => { renameChkTouched = true; });
+      }
+      const updateRenameSyncHint = () => {
+        if (!renameRow || !renameTxt || !renameChk) return;
+        const curMat = document.getElementById('sfMat').value;
+        const curFin = document.getElementById('sfFinish').value.trim() || 'Базовый';
+        const curCol = document.getElementById('sfColor').value.trim();
+        const curKey = normKey(curMat, curFin, curCol);
+        if (!curCol || curKey === origKey) {
+          renameRow.classList.add('hidden');
+          return;
+        }
+        const refs = countLinkedColorRefs(origKey);
+        if (refs.total <= 0) {
+          renameRow.classList.add('hidden');
+          return;
+        }
+        const parts = [];
+        if (refs.buy > 0) parts.push(`Докупить (${refs.buy})`);
+        if (refs.transit > 0) parts.push(`В пути (${refs.transit})`);
+        if (refs.archive > 0) parts.push(`Архив (${refs.archive})`);
+        if (refs.usageDays > 0) parts.push(`статистика (${refs.usageDays} дн.)`);
+        if (!parts.length && refs.dismissed > 0) parts.push(`скрытые (${refs.dismissed})`);
+        renameTxt.textContent = `Обновить название везде: ${parts.join(', ')}${hasOtherSameKey ? ' · на складе есть ещё катушка с прежним именем' : ''}`;
+        if (!renameChkTouched) renameChk.checked = !hasOtherSameKey;
+        renameRow.classList.remove('hidden');
+      };
+      ['sfMat', 'sfFinish', 'sfColor'].forEach(fid => {
+        const el = document.getElementById(fid);
+        el.addEventListener('input', updateRenameSyncHint);
+        el.addEventListener('change', updateRenameSyncHint);
       });
     }
 
@@ -4136,6 +4302,14 @@
         } else {
           logAction('edit', `Изменена ${obj.id} (${obj.color})`);
         }
+        const renameChkEl = document.getElementById('sfRenameSyncChk');
+        const oldRenameKey = normKey(prevSpoolRef.mat, prevSpoolRef.finish, prevSpoolRef.color);
+        const newRenameKey = normKey(obj.mat, obj.finish, obj.color);
+        var renamePropagated = 0;
+        if (oldRenameKey !== newRenameKey && renameChkEl && renameChkEl.checked) {
+          const res = propagateFilamentRename(prevSpoolRef, obj);
+          renamePropagated = res.total;
+        }
       } else {
         state.spools.unshift(obj);
         if (obj.net > 0) {
@@ -4147,68 +4321,80 @@
       saveState();
       closeModal();
       renderActiveView();
-      showToast(s ? 'Изменения сохранены' : `Катушка ${obj.id} добавлена`, true);
+      const saveMsg = s
+        ? (renamePropagated > 0 ? `Сохранено · обновлено связок: ${renamePropagated}` : 'Изменения сохранены')
+        : `Катушка ${obj.id} добавлена`;
+      showToast(saveMsg, true);
     });
   }
 
-  function openAddBuyModal() {
-    let kind = 'filament';
+  function openAddBuyModal(editId = null) {
+    const existing = (typeof editId === 'string' && editId) ? state.toBuy.find(x => x.id === editId) : null;
+    let kind = existing?.kind === 'hardware' ? 'hardware' : 'filament';
+    const isHwInit = kind === 'hardware';
+    const matOptions = ['PETG', 'PLA', 'TPU', 'ABS', 'ASA', 'PA'];
+    const initMat = (!isHwInit && existing?.mat) ? existing.mat : 'PETG';
+    if (initMat && !matOptions.includes(initMat)) matOptions.unshift(initMat);
+
     const hwOptions = `<option value="">— Новая позиция —</option>` + state.hardware.map(h =>
-      `<option value="${esc(h.id)}">🔩 ${esc(h.name)} (ост. ${h.qty} шт.)</option>`
+      `<option value="${esc(h.id)}" ${isHwInit && existing?.hwId === h.id ? 'selected' : ''}>🔩 ${esc(h.name)} (ост. ${h.qty} шт.)</option>`
     ).join('');
 
     openModal({
-      title: 'Добавить в план закупки',
+      title: existing ? 'Редактировать позицию плана' : 'Добавить в план закупки',
       bodyHtml: `
         <form id="buyForm" style="display:flex; flex-direction:column; gap:10px;">
           <div class="seg-group" style="width:100%;">
-            <button type="button" id="bfKindFil" class="seg-btn flex-1 active" style="justify-content:center;">Филамент</button>
-            <button type="button" id="bfKindHw" class="seg-btn flex-1" style="justify-content:center;">🔩 Фурнитура</button>
+            <button type="button" id="bfKindFil" class="seg-btn flex-1 ${!isHwInit ? 'active' : ''}" style="justify-content:center;">Филамент</button>
+            <button type="button" id="bfKindHw" class="seg-btn flex-1 ${isHwInit ? 'active' : ''}" style="justify-content:center;">🔩 Фурнитура</button>
           </div>
 
-          <div id="bfFilFields" style="display:flex; flex-direction:column; gap:10px;">
+          <div id="bfFilFields" class="${isHwInit ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
             <div class="form-grid-3">
               <div>
                 <label class="field-label" for="bfMat">Материал</label>
-                <select id="bfMat" class="select"><option>PETG</option><option>PLA</option><option>TPU</option><option>ABS</option><option>ASA</option><option>PA</option></select>
+                <select id="bfMat" class="select">${matOptions.map(m => `<option ${initMat === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
               </div>
               <div>
                 <label class="field-label" for="bfFinish">Фактура</label>
-                <input id="bfFinish" type="text" value="Matte" placeholder="Базовый / Matte" class="input" />
+                <input id="bfFinish" type="text" value="${esc(!isHwInit && existing ? (existing.finish || 'Базовый') : 'Matte')}" placeholder="Базовый / Matte" class="input" />
               </div>
               <div>
                 <label class="field-label" for="bfHex">Цвет (палитра)</label>
-                <input id="bfHex" type="color" value="#1f2937" class="input" style="padding:3px;" />
+                <input id="bfHex" type="color" value="${safeHex(!isHwInit && existing ? existing.hex : '#1f2937', '#1f2937')}" class="input" style="padding:3px;" />
               </div>
             </div>
             <div class="form-grid-2">
               <div>
                 <label class="field-label" for="bfColor">Название цвета</label>
-                <input id="bfColor" type="text" placeholder="Например, Чёрный" class="input" />
+                <input id="bfColor" type="text" value="${esc(!isHwInit && existing ? (existing.color || '') : '')}" placeholder="Например, Чёрный" class="input" />
               </div>
               <div>
                 <label class="field-label" for="bfBrand">Бренд / Производитель</label>
-                <input id="bfBrand" type="text" placeholder="Бренд (KEXCELLED)" class="input" />
+                <input id="bfBrand" type="text" value="${esc(!isHwInit && existing ? (existing.brand || '') : '')}" placeholder="Бренд (KEXCELLED)" class="input" />
               </div>
             </div>
           </div>
 
-          <div id="bfHwFields" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+          <div id="bfHwFields" class="${!isHwInit ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
             <div>
               <label class="field-label" for="bfHwSelect">Выбрать со склада фурнитуры</label>
               <select id="bfHwSelect" class="select">${hwOptions}</select>
             </div>
-            <input id="bfHwName" type="text" placeholder="Название фурнитуры (например, LED-модуль)" class="input" />
+            <input id="bfHwName" type="text" value="${esc(isHwInit && existing ? (existing.name || existing.color || '') : '')}" placeholder="Название фурнитуры (например, LED-модуль)" class="input" />
           </div>
 
           <div class="form-grid-2">
             <div>
               <label class="field-label" for="bfPrio">Приоритет</label>
-              <select id="bfPrio" class="select"><option value="high">Срочно</option><option value="med" selected>По плану</option></select>
+              <select id="bfPrio" class="select">
+                <option value="high" ${existing?.priority === 'high' ? 'selected' : ''}>Срочно</option>
+                <option value="med" ${existing?.priority !== 'high' ? 'selected' : ''}>По плану</option>
+              </select>
             </div>
             <div>
               <label class="field-label" for="bfPlatform">Площадка</label>
-              <input id="bfPlatform" type="text" value="Pinduoduo" list="platformHints" placeholder="Pinduoduo / Kaspi / Ozon" class="input" />
+              <input id="bfPlatform" type="text" value="${esc(existing?.platform || 'Pinduoduo')}" list="platformHints" placeholder="Pinduoduo / Kaspi / Ozon" class="input" />
               <datalist id="platformHints">
                 <option value="Pinduoduo"></option>
                 <option value="Kaspi"></option>
@@ -4219,17 +4405,17 @@
             </div>
           </div>
 
-          <input id="bfCn" type="text" placeholder="Поиск CN (для Pinduoduo / Taobao)" class="input" />
+          <input id="bfCn" type="text" value="${esc(existing?.cnQuery || '')}" placeholder="Поиск CN (для Pinduoduo / Taobao)" class="input" />
           <div class="form-grid-2">
-            <div><label class="field-label" for="bfQty">Кол-во (шт.)</label><input id="bfQty" type="number" inputmode="numeric" min="1" value="1" class="input" /></div>
-            <div><label class="field-label" for="bfPrice">Цена/шт (₸)</label><input id="bfPrice" type="number" inputmode="numeric" min="0" value="2200" class="input" /><div id="bfPriceHint" class="price-hint-line hidden"></div></div>
+            <div><label class="field-label" for="bfQty">Кол-во (шт.)</label><input id="bfQty" type="number" inputmode="numeric" min="1" value="${existing ? Math.max(1, Number(existing.qty) || 1) : 1}" class="input" /></div>
+            <div><label class="field-label" for="bfPrice">Цена/шт (₸)</label><input id="bfPrice" type="number" inputmode="numeric" min="0" value="${existing ? Math.max(0, Number(existing.price) || 0) : 2200}" class="input" /><div id="bfPriceHint" class="price-hint-line hidden"></div></div>
           </div>
-          <input id="bfNote" type="text" placeholder="Примечание / задача" class="input" />
+          <input id="bfNote" type="text" value="${esc(existing?.note || '')}" placeholder="Примечание / задача" class="input" />
         </form>
       `,
       footHtml: `
         <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
-        <button type="submit" form="buyForm" class="btn btn-brand flex-1">Добавить в список</button>
+        <button type="submit" form="buyForm" class="btn btn-brand flex-1">${existing ? 'Сохранить' : 'Добавить в список'}</button>
       `
     });
 
@@ -4245,7 +4431,7 @@
     document.getElementById('bfKindHw').addEventListener('click', () => {
       kind = 'hardware';
       syncBuyKind();
-      if (Number(document.getElementById('bfQty').value) === 1) document.getElementById('bfQty').value = 10;
+      if (!existing && Number(document.getElementById('bfQty').value) === 1) document.getElementById('bfQty').value = 10;
     });
 
     document.getElementById('bfHwSelect').addEventListener('change', e => {
@@ -4257,7 +4443,7 @@
       }
     });
 
-    let bfPriceManual = false;
+    let bfPriceManual = Boolean(existing);
     const bfPriceEl = document.getElementById('bfPrice');
     const bfHintEl = document.getElementById('bfPriceHint');
     const updateBfPrice = () => {
@@ -4280,17 +4466,17 @@
       document.getElementById(fid).addEventListener('input', updateBfPrice);
       document.getElementById(fid).addEventListener('change', updateBfPrice);
     });
-    updateBfPrice();
+    if (!existing) updateBfPrice();
 
     document.getElementById('buyForm').addEventListener('submit', e => {
       e.preventDefault();
       const isHw = kind === 'hardware';
+      let payload = null;
       if (isHw) {
         const hwName = document.getElementById('bfHwName').value.trim();
         if (!hwName) { showToast('Укажите название фурнитуры'); return; }
-        pushUndoSnapshot();
-        state.toBuy.unshift({
-          id: 'B-' + Date.now(),
+        payload = {
+          id: existing ? existing.id : ('B-' + Date.now()),
           kind: 'hardware',
           hwId: document.getElementById('bfHwSelect').value || '',
           name: hwName,
@@ -4305,13 +4491,12 @@
           qty: Math.max(1, Math.round(Number(document.getElementById('bfQty').value) || 1)),
           price: Math.max(0, Number(document.getElementById('bfPrice').value) || 0),
           note: document.getElementById('bfNote').value.trim()
-        });
+        };
       } else {
         const color = document.getElementById('bfColor').value.trim();
         if (!color) { showToast('Укажите цвет пластика'); return; }
-        pushUndoSnapshot();
-        state.toBuy.unshift({
-          id: 'B-' + Date.now(),
+        payload = {
+          id: existing ? existing.id : ('B-' + Date.now()),
           kind: 'filament',
           hwId: '',
           name: '',
@@ -4326,12 +4511,18 @@
           qty: Math.max(1, Math.round(Number(document.getElementById('bfQty').value) || 1)),
           price: Math.max(0, Number(document.getElementById('bfPrice').value) || 0),
           note: document.getElementById('bfNote').value.trim()
-        });
+        };
+      }
+      pushUndoSnapshot();
+      if (existing) {
+        Object.assign(existing, payload);
+      } else {
+        state.toBuy.unshift(payload);
       }
       saveState();
       closeModal();
       renderActiveView();
-      showToast('Добавлено в список закупки', true);
+      showToast(existing ? 'Позиция плана обновлена' : 'Добавлено в список закупки', true);
     });
   }
 
@@ -5268,7 +5459,7 @@
   document.getElementById('hwFilterAll').addEventListener('click', () => { hwFilterLow = false; renderStock(); });
   document.getElementById('hwFilterLow').addEventListener('click', () => { hwFilterLow = true; renderStock(); });
   document.getElementById('ovAddSpoolBtn').addEventListener('click', () => openSpoolFormModal(null));
-  document.getElementById('addBuyBtn').addEventListener('click', openAddBuyModal);
+  document.getElementById('addBuyBtn').addEventListener('click', () => openAddBuyModal());
   document.getElementById('addTransitBtn').addEventListener('click', () => openOrderToTransitModal(null, null));
 
   document.getElementById('copyBuyListBtn').addEventListener('click', () => {
@@ -5537,6 +5728,7 @@
     if (!btn) return;
     const { action, id, query } = btn.dataset;
     if (action === 'copy-cn') copyText(query, `Скопировано: ${query}`);
+    else if (action === 'edit-buy') openAddBuyModal(id);
     else if (action === 'order-buy') {
       const b = state.toBuy.find(x => x.id === id);
       if (b) openOrderToTransitModal(b, b.id);
