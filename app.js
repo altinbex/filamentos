@@ -1,4 +1,4 @@
-/* FilamentOS v6.3 — Auto-Propagate Filament Rename Across Cart/Transit/Archive/Stats + Edit Buy Plan Cards */
+/* FilamentOS v6.4 — 2-Second Transit View: Solid Color Tiles, Arrival Waves, Quick Modal, Search & Compact List */
 (() => {
   'use strict';
 
@@ -825,6 +825,7 @@
         stockSortHw: String(raw.stockSortHw || 'default'),
         stockSortArch: String(raw.stockSortArch || 'date-desc'),
         transitSort: String(raw.transitSort || 'eta-asc'),
+        transitMode: raw.transitMode === 'list' ? 'list' : 'grid',
         deliveryLeadDays: Number(raw.deliveryLeadDays) === 30 ? 30 : 21,
         statsPeriodMode: raw.statsPeriodMode === 'month' ? 'month' : 'week'
       };
@@ -836,6 +837,7 @@
         stockSortHw: 'default',
         stockSortArch: 'date-desc',
         transitSort: 'eta-asc',
+        transitMode: 'grid',
         deliveryLeadDays: 21,
         statsPeriodMode: 'week'
       };
@@ -868,6 +870,8 @@
   let hwFilterLow = false;
   let archFilterMat = 'ALL';
   let transitFilterMat = 'ALL';
+  let transitFilterWave = 'ALL';
+  let transitSearch = '';
   let ovTransitExpanded = false;
   let analyticsCacheSig = '';
   let analyticsCacheVal = null;
@@ -3363,7 +3367,105 @@
     }
   }
 
+  function getTransitWaveInfo(etaIso) {
+    const d = getDaysUntilEta(etaIso);
+    if (d === null) return { id: 'nodate', cls: 'is-later', ring: 'tr-ring-later', label: 'Без даты', shortLabel: 'Без даты', order: 4 };
+    if (d < 0) return { id: 'late', cls: 'is-late', ring: 'tr-ring-late', label: '⚠ Просрочено', shortLabel: '⚠ Просрочено', order: 0 };
+    if (d <= 3) return { id: 'soon', cls: 'is-soon', ring: 'tr-ring-soon', label: '🔥 Скоро · 0–3 дн.', shortLabel: '🔥 0–3 дн.', order: 1 };
+    if (d <= 10) return { id: 'week', cls: 'is-week', ring: 'tr-ring-week', label: '📅 4–10 дн.', shortLabel: '📅 4–10 дн.', order: 2 };
+    return { id: 'later', cls: 'is-later', ring: 'tr-ring-later', label: '⏳ Позже · 11+ дн.', shortLabel: '⏳ 11+ дн.', order: 3 };
+  }
+
+  function openTransitQuickModal(transitId) {
+    const t = state.transit.find(x => x.id === transitId);
+    if (!t) return;
+    const isHw = t.kind === 'hardware';
+    const wave = getTransitWaveInfo(t.eta);
+    const etaCd = formatEtaCountdown(t.eta);
+    const totalPrice = (Number(t.qty) || 1) * (Number(t.price) || 0);
+    const totalGrams = isHw ? 0 : (Number(t.qty) || 1) * (Number(t.gramsPerRoll) || 1000);
+    const leftIcon = isHw
+      ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
+      : `<div class="swatch-box ${isTransparent(t) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`;
+    const titleMain = isHw ? (t.name || t.color || 'Фурнитура') : (t.color || 'Филамент');
+    const subLine = isHw
+      ? `Фурнитура · ${t.platform || 'Pinduoduo'}`
+      : `${t.mat} ${t.finish} · ${t.brand || 'Pinduoduo'} · ${t.platform || 'Pinduoduo'}`;
+
+    openModal({
+      title: `В пути · ${esc(titleMain)}`,
+      bodyHtml: `
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="flex items-center justify-between gap-2" style="padding:10px; border-radius:12px; background:var(--surface-2);">
+            <div class="flex items-center gap-2 min-w-0">
+              ${leftIcon}
+              <div class="min-w-0">
+                <div class="text-sm font-bold truncate">${esc(titleMain)} × ${t.qty} шт.</div>
+                <div class="text-11 text-muted truncate">${esc(subLine)}</div>
+              </div>
+            </div>
+            <span class="tr-row-eta ${wave.cls}">${esc(etaCd || (t.eta ? 'до ' + t.eta : 'Без ETA'))}</span>
+          </div>
+
+          <div class="tr-quick-metrics">
+            <div class="tr-quick-metric">
+              <div class="text-11 text-muted">${isHw ? 'Количество' : 'Вес'}</div>
+              <div class="text-xs font-bold tabular">${isHw ? `${fmtNum(t.qty)} шт.` : `${fmtNum(totalGrams)} г`}</div>
+              <div class="text-11 text-muted tabular">${isHw ? 'фурнитура' : `${t.qty} × ${fmtNum(t.gramsPerRoll || 1000)} г`}</div>
+            </div>
+            <div class="tr-quick-metric">
+              <div class="text-11 text-muted">Сумма</div>
+              <div class="text-xs font-bold tabular">${fmtNum(totalPrice)} ₸</div>
+              <div class="text-11 text-muted tabular">${fmtNum(t.price)} ₸/шт</div>
+            </div>
+            <div class="tr-quick-metric">
+              <div class="text-11 text-muted">Прибытие</div>
+              <div class="text-xs font-bold tabular">${esc(t.eta || 'Не указано')}</div>
+              <div class="text-11 text-muted tabular">заказ ${esc(t.date || '—')}</div>
+            </div>
+          </div>
+
+          ${t.note ? `<div class="text-xs text-muted" style="padding:8px 10px; border-radius:10px; background:var(--surface-2);">Примечание: ${esc(t.note)}</div>` : ''}
+
+          ${t.track ? `
+            <button id="tqCopyTrackBtn" type="button" class="btn btn-sm btn-soft transit-track-row truncate" title="Скопировать трек-номер">
+              📦 ${esc(t.track)} <span class="text-11 text-muted" style="margin-left:auto;">копировать</span>
+            </button>
+          ` : ''}
+        </div>
+      `,
+      footHtml: `
+        <button id="tqDelBtn" type="button" class="btn btn-sm btn-outline transit-icon-btn" style="color:var(--rose);" title="Удалить заказ" aria-label="Удалить заказ">✕</button>
+        <button id="tqEditBtn" type="button" class="btn btn-sm btn-outline">✎ Изменить</button>
+        <button id="tqReceiveBtn" type="button" class="btn btn-sm btn-emerald flex-1">✓ Принять на склад</button>
+      `
+    });
+
+    const copyBtn = document.getElementById('tqCopyTrackBtn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => copyText(t.track, `Трек скопирован: ${t.track}`));
+    }
+    document.getElementById('tqEditBtn').addEventListener('click', () => openOrderToTransitModal(t, null, t.id));
+    document.getElementById('tqReceiveBtn').addEventListener('click', () => openReceiveModal(t.id));
+    document.getElementById('tqDelBtn').addEventListener('click', () => {
+      const label = isHw ? t.name : t.color;
+      openConfirmModal('Удалить заказ в пути?', `Удалить доставку «${label} × ${t.qty} шт.»?`, 'Удалить', () => {
+        pushUndoSnapshot();
+        state.transit = state.transit.filter(x => x.id !== t.id);
+        saveState();
+        renderActiveView();
+        showToast('Заказ удалён', true);
+      });
+    });
+  }
+
   function renderTransit() {
+    const mode = uiPrefs.transitMode === 'list' ? 'list' : 'grid';
+    const modeGridBtn = document.getElementById('transitModeGrid');
+    const modeListBtn = document.getElementById('transitModeList');
+    if (modeGridBtn) modeGridBtn.classList.toggle('active', mode === 'grid');
+    if (modeListBtn) modeListBtn.classList.toggle('active', mode === 'list');
+
     const counts = {
       ALL: state.transit.length,
       PLA: state.transit.filter(t => t.kind !== 'hardware' && t.mat === 'PLA').length,
@@ -3382,26 +3484,83 @@
     const sortMode = uiPrefs.transitSort || 'eta-asc';
     if (sortSel) sortSel.value = sortMode;
 
-    let list = state.transit.filter(t => {
-      if (transitFilterMat === 'ALL') return true;
-      if (transitFilterMat === 'HW') return t.kind === 'hardware';
-      return t.kind !== 'hardware' && t.mat === transitFilterMat;
+    const searchBtn = document.getElementById('transitSearchBtn');
+    if (searchBtn) searchBtn.classList.toggle('active', Boolean(transitSearch));
+
+    // Step 1: filter by material & search query
+    const q = transitSearch.trim().toLowerCase();
+    const baseList = state.transit.filter(t => {
+      if (transitFilterMat === 'HW') {
+        if (t.kind !== 'hardware') return false;
+      } else if (transitFilterMat !== 'ALL') {
+        if (t.kind === 'hardware' || t.mat !== transitFilterMat) return false;
+      }
+      if (q) {
+        const hay = `${t.color || ''} ${t.name || ''} ${t.mat || ''} ${t.finish || ''} ${t.brand || ''} ${t.track || ''} ${t.platform || ''} ${t.note || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
     });
 
-    if (sortMode !== 'default') {
+    // Step 2: build Arrival-Wave quick summary chips
+    const waveCounts = { late: 0, soon: 0, week: 0, later: 0, nodate: 0 };
+    baseList.forEach(t => {
+      const w = getTransitWaveInfo(t.eta);
+      waveCounts[w.id] = (waveCounts[w.id] || 0) + 1;
+    });
+    if (transitFilterWave !== 'ALL' && !waveCounts[transitFilterWave]) {
+      transitFilterWave = 'ALL';
+    }
+    const waveBar = document.getElementById('transitWaveBar');
+    if (waveBar) {
+      const waveDefs = [
+        { id: 'late', label: '⚠ Просрочено', cls: 'is-late' },
+        { id: 'soon', label: '🔥 0–3 дн.', cls: 'is-soon' },
+        { id: 'week', label: '📅 4–10 дн.', cls: 'is-week' },
+        { id: 'later', label: '⏳ 11+ дн.', cls: '' },
+        { id: 'nodate', label: 'Без даты', cls: '' }
+      ].filter(w => waveCounts[w.id] > 0);
+      if (waveDefs.length >= 2) {
+        waveBar.classList.remove('hidden');
+        waveBar.innerHTML = [
+          `<button type="button" data-tr-wave="ALL" class="tr-wave-chip ${transitFilterWave === 'ALL' ? 'active' : ''}">Все сроки · ${baseList.length}</button>`,
+          ...waveDefs.map(w => `
+            <button type="button" data-tr-wave="${w.id}" class="tr-wave-chip ${w.cls} ${transitFilterWave === w.id ? 'active' : ''}">${w.label} · ${waveCounts[w.id]}</button>
+          `)
+        ].join('');
+      } else {
+        waveBar.classList.add('hidden');
+        waveBar.innerHTML = '';
+      }
+    }
+
+    // Step 3: apply wave filter
+    let list = transitFilterWave === 'ALL'
+      ? baseList
+      : baseList.filter(t => getTransitWaveInfo(t.eta).id === transitFilterWave);
+
+    // Step 4: sort
+    const sortByEtaAsc = (a, b) => {
+      const da = getDaysUntilEta(a.eta);
+      const db = getDaysUntilEta(b.eta);
+      const diff = (da === null ? 99999 : da) - (db === null ? 99999 : db);
+      if (diff !== 0) return diff;
+      const la = a.kind === 'hardware' ? (a.name || '') : (a.color || '');
+      const lb = b.kind === 'hardware' ? (b.name || '') : (b.color || '');
+      return la.localeCompare(lb, 'ru');
+    };
+
+    if (sortMode === 'eta-asc' || sortMode === 'mat') {
+      list = [...list].sort(sortByEtaAsc);
+    } else if (sortMode !== 'default') {
       list = [...list].sort((a, b) => {
-        if (sortMode === 'eta-asc') {
-          const da = getDaysUntilEta(a.eta);
-          const db = getDaysUntilEta(b.eta);
-          return (da === null ? 99999 : da) - (db === null ? 99999 : db);
-        }
         if (sortMode === 'eta-desc') {
           const da = getDaysUntilEta(a.eta);
           const db = getDaysUntilEta(b.eta);
           return (db === null ? -99999 : db) - (da === null ? -99999 : da);
         }
-        if (sortMode === 'price-asc') return (Number(a.price) || 0) - (Number(b.price) || 0);
-        if (sortMode === 'price-desc') return (Number(b.price) || 0) - (Number(a.price) || 0);
+        if (sortMode === 'price-asc') return ((Number(a.price) || 0) * (Number(a.qty) || 1)) - ((Number(b.price) || 0) * (Number(b.qty) || 1));
+        if (sortMode === 'price-desc') return ((Number(b.price) || 0) * (Number(b.qty) || 1)) - ((Number(a.price) || 0) * (Number(a.qty) || 1));
         if (sortMode === 'alpha') {
           const la = a.kind === 'hardware' ? (a.name || '') : (a.color || '');
           const lb = b.kind === 'hardware' ? (b.name || '') : (b.color || '');
@@ -3413,58 +3572,159 @@
 
     const el = document.getElementById('transitList');
     if (!list.length) {
-      el.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">${state.transit.length ? 'По выбранному фильтру заказов нет' : 'Активных доставок нет'}</div>`;
+      el.innerHTML = `<div class="empty-state">${state.transit.length ? 'По выбранному фильтру заказов нет' : 'Активных доставок нет'}</div>`;
       return;
     }
 
-    el.innerHTML = list.map(t => {
+    const renderTile = t => {
       const isHw = t.kind === 'hardware';
-      const lateDays = getOverdueDays(t.eta);
-      const etaCd = formatEtaCountdown(t.eta);
-      const leftIcon = isHw
-        ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
-        : `<div class="swatch-box ${isTransparent(t) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`;
-      const titleTxt = isHw ? `${esc(t.name)} × ${t.qty} шт.` : `${esc(t.color)} × ${t.qty} шт.`;
-      const subTxt = isHw
-        ? `Фурнитура · ${esc(t.brand || t.platform || 'Заказ')}`
-        : `${esc(t.mat)} ${esc(t.finish)} · ${esc(t.brand)}`;
-      const metricTxt = isHw
-        ? `Сумма: <strong>${fmtNum(t.qty * t.price)} ₸</strong> (${fmtNum(t.price)} ₸/шт)`
-        : `Вес: <strong>${fmtNum(t.qty * t.gramsPerRoll)} г</strong> · ${fmtNum(t.qty * t.price)} ₸`;
+      const wave = getTransitWaveInfo(t.eta);
+      const etaShort = formatEtaShort(t.eta) || '—';
+      const qtyNum = Number(t.qty) || 1;
+      const totalVal = qtyNum * (Number(t.price) || 0);
 
-      return `
-        <div class="card ${lateDays > 0 ? 'card-overdue' : ''}">
-          <div class="flex items-start justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              ${leftIcon}
-              <div class="min-w-0">
-                <div class="text-sm font-bold truncate">${titleTxt}</div>
-                <div class="text-11 text-muted truncate">${subTxt}</div>
+      if (isHw) {
+        const titleHint = `${t.name} × ${qtyNum} шт. · ${fmtNum(totalVal)} ₸ · ${formatEtaCountdown(t.eta) || 'без даты'}`;
+        return `
+          <button type="button" data-tr-open="${esc(t.id)}" class="spool-tile spool-tile-solid tr-tile ${wave.ring}" title="${esc(titleHint)}" aria-label="${esc(titleHint)}">
+            <div class="tile-solid-inner tr-tile-inner tr-tile-hw-bg">
+              <div class="tile-solid-top">
+                <span class="tile-pill-mat" style="color:#c4b5fd;">🔩 Фурн.</span>
+                <span class="tr-pill-eta ${wave.cls}">${esc(etaShort)}</span>
+              </div>
+              <div class="tr-hw-title">${esc(t.name)}</div>
+              <div class="tr-tile-bottom">
+                <span class="tr-pill-name" style="color:var(--text-muted); font-size:9.5px;">${fmtNum(totalVal)} ₸</span>
+                <span class="tr-pill-qty ${qtyNum > 1 ? 'is-multi' : ''}">×${qtyNum}</span>
               </div>
             </div>
-            <div class="flex gap-1 shrink-0" style="flex-wrap:wrap; justify-content:flex-end;">
-              ${isHw ? `<span class="badge badge-pill badge-hw">Фурнитура</span>` : `<span class="badge badge-pill ${matBadgeClass(t.mat)}">${esc(t.mat)}</span>`}
-              <span class="badge badge-pill badge-transit">${esc(t.platform || 'PDD')}</span>
+          </button>
+        `;
+      }
+
+      const sf = shortFinish(t.finish);
+      const matLabel = sf ? `${t.mat} ${sf}` : t.mat;
+      const hex = safeHex(t.hex, '#38bdf8');
+      const isTrans = isTransparent(t);
+      const gpr = Number(t.gramsPerRoll) || 1000;
+      const qtyText = gpr !== 1000 ? `×${qtyNum}·${gpr}г` : `×${qtyNum}`;
+      const titleHint = `${t.color} · ${matLabel} (${t.brand}) × ${qtyNum} шт. · ${fmtNum(qtyNum * gpr)} г · ${fmtNum(totalVal)} ₸ · ${formatEtaCountdown(t.eta) || 'без даты'}`;
+
+      return `
+        <button type="button" data-tr-open="${esc(t.id)}" class="spool-tile spool-tile-solid tr-tile ${wave.ring}" title="${esc(titleHint)}" aria-label="${esc(titleHint)}">
+          <div class="tile-solid-inner tr-tile-inner ${isTrans ? 'is-transparent-solid' : ''}" style="background-color:${hex};">
+            <div class="tile-solid-top">
+              <span class="tile-pill-mat">${esc(matLabel)}</span>
+              <span class="tr-pill-eta ${wave.cls}">${esc(etaShort)}</span>
+            </div>
+            <div class="tr-tile-bottom">
+              <span class="tr-pill-name">${esc(t.color)}</span>
+              <span class="tr-pill-qty ${qtyNum > 1 ? 'is-multi' : ''}">${esc(qtyText)}</span>
             </div>
           </div>
-          <div class="flex items-center justify-between text-xs gap-2">
-            <span class="tabular">${metricTxt}</span>
-            <span class="text-11 shrink-0" style="color:${lateDays > 0 ? 'var(--rose)' : 'var(--sky)'}; font-weight:700;">
-              ${etaCd ? esc(etaCd) : (t.eta ? 'до ' + esc(t.eta) : esc(t.date))}
-            </span>
-          </div>
-          ${t.note ? `<div class="text-11 text-muted">${esc(t.note)}</div>` : ''}
-          ${t.track ? `
-            <button type="button" data-action="copy-track" data-track="${esc(t.track)}" class="btn btn-sm btn-soft transit-track-row truncate" title="Скопировать трек-номер">📦 ${esc(t.track)}</button>
-          ` : ''}
-          <div class="transit-actions-row">
-            <button type="button" data-action="del-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-outline transit-icon-btn" style="color:var(--rose);" title="Удалить" aria-label="Удалить">✕</button>
-            <button type="button" data-action="edit-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-outline transit-icon-btn" title="Редактировать заказ" aria-label="Редактировать заказ">✎</button>
-            <button type="button" data-action="receive-transit" data-id="${esc(t.id)}" class="btn btn-sm btn-emerald transit-receive-btn">✓ Принять</button>
+        </button>
+      `;
+    };
+
+    const renderCompactRow = t => {
+      const isHw = t.kind === 'hardware';
+      const wave = getTransitWaveInfo(t.eta);
+      const etaShort = formatEtaShort(t.eta) || (t.eta ? t.eta : '—');
+      const qtyNum = Number(t.qty) || 1;
+      const totalVal = qtyNum * (Number(t.price) || 0);
+      const leftIcon = isHw
+        ? `<div class="tr-row-hw-icon" aria-hidden="true">🔩</div>`
+        : `<div class="tr-row-swatch ${isTransparent(t) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`;
+      const mainTitle = isHw ? esc(t.name) : esc(t.color);
+      const badgeHtml = isHw
+        ? `<span class="badge badge-hw">Фурн.</span>`
+        : `<span class="badge ${matBadgeClass(t.mat)}">${esc(t.mat)}</span>`;
+      const subParts = isHw
+        ? [t.platform || 'Pinduoduo', `${fmtNum(totalVal)} ₸`]
+        : [`${t.finish || 'Базовый'}`, t.brand || '', `${fmtNum(qtyNum * (Number(t.gramsPerRoll) || 1000))} г`, `${fmtNum(totalVal)} ₸`].filter(Boolean);
+
+      return `
+        <div class="tr-row ${wave.id === 'late' ? 'is-late' : (wave.id === 'soon' ? 'is-soon' : '')}">
+          <button type="button" data-tr-open="${esc(t.id)}" class="tr-row-main" title="Открыть детали заказа">
+            ${leftIcon}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-15 min-w-0">
+                <span class="text-xs font-bold truncate">${mainTitle}</span>
+                <span class="text-xs font-bold tabular shrink-0" style="color:${qtyNum > 1 ? 'var(--emerald-text)' : 'var(--sky)'};">×${qtyNum}</span>
+                ${badgeHtml}
+                <span class="tr-row-eta ${wave.cls}">${esc(etaShort)}</span>
+              </div>
+              <div class="text-11 text-muted truncate tabular" style="margin-top:2px;">${esc(subParts.join(' · '))}</div>
+            </div>
+          </button>
+          <div class="tr-row-actions">
+            ${t.track ? `<button type="button" data-action="copy-track" data-track="${esc(t.track)}" class="btn btn-soft tr-row-btn is-icon" title="Копировать трек ${esc(t.track)}" aria-label="Копировать трек">📦</button>` : ''}
+            <button type="button" data-action="edit-transit" data-id="${esc(t.id)}" class="btn btn-outline tr-row-btn is-icon" title="Редактировать" aria-label="Редактировать">✎</button>
+            <button type="button" data-action="receive-transit" data-id="${esc(t.id)}" class="btn btn-emerald tr-row-btn" title="Принять на склад">✓<span class="hide-xs"> Принять</span></button>
           </div>
         </div>
       `;
-    }).join('');
+    };
+
+    const renderGroupSummary = items => {
+      const filG = items.filter(x => x.kind !== 'hardware').reduce((s, x) => s + (Number(x.qty) || 1) * (Number(x.gramsPerRoll) || 1000), 0);
+      const hwQ = items.filter(x => x.kind === 'hardware').reduce((s, x) => s + (Number(x.qty) || 0), 0);
+      const sumT = items.reduce((s, x) => s + (Number(x.qty) || 1) * (Number(x.price) || 0), 0);
+      const parts = [`${items.length} зак.`];
+      if (filG > 0) parts.push(`${(filG / 1000).toFixed(1)} кг`);
+      if (hwQ > 0) parts.push(`+${hwQ} шт.`);
+      parts.push(`${fmtNum(sumT)} ₸`);
+      return parts.join(' · ');
+    };
+
+    const renderItemsBlock = items => mode === 'grid'
+      ? `<div class="ov-grid">${items.map(renderTile).join('')}</div>`
+      : `<div class="tr-rows-list">${items.map(renderCompactRow).join('')}</div>`;
+
+    if (sortMode === 'eta-asc' && transitFilterWave === 'ALL') {
+      const waveMap = new Map();
+      list.forEach(t => {
+        const w = getTransitWaveInfo(t.eta);
+        if (!waveMap.has(w.id)) waveMap.set(w.id, { info: w, items: [] });
+        waveMap.get(w.id).items.push(t);
+      });
+      const orderedWaves = Array.from(waveMap.values()).sort((a, b) => a.info.order - b.info.order);
+      el.innerHTML = orderedWaves.map(g => `
+        <div class="ov-group-section">
+          <div class="ov-group-head">
+            <span class="ov-group-title">
+              <span class="tr-row-eta ${g.info.cls}" style="font-size:11px; padding:2px 8px;">${esc(g.info.label)}</span>
+            </span>
+            <span class="ov-group-meta">${esc(renderGroupSummary(g.items))}</span>
+          </div>
+          ${renderItemsBlock(g.items)}
+        </div>
+      `).join('');
+    } else if (sortMode === 'mat' && transitFilterMat === 'ALL') {
+      const matMap = new Map();
+      list.forEach(t => {
+        const mKey = t.kind === 'hardware' ? 'Фурнитура' : matGroupName(t.mat);
+        if (!matMap.has(mKey)) matMap.set(mKey, []);
+        matMap.get(mKey).push(t);
+      });
+      const matOrd = m => (m === 'Фурнитура' ? 99 : matGroupOrder(m));
+      const orderedMats = Array.from(matMap.keys()).sort((a, b) => matOrd(a) - matOrd(b));
+      el.innerHTML = orderedMats.map(m => {
+        const items = matMap.get(m);
+        const badgeCls = m === 'Фурнитура' ? 'badge-hw' : matBadgeClass(m);
+        return `
+          <div class="ov-group-section">
+            <div class="ov-group-head">
+              <span class="ov-group-title"><span class="badge ${badgeCls}">${esc(m)}</span></span>
+              <span class="ov-group-meta">${esc(renderGroupSummary(items))}</span>
+            </div>
+            ${renderItemsBlock(items)}
+          </div>
+        `;
+      }).join('');
+    } else {
+      el.innerHTML = renderItemsBlock(list);
+    }
   }
 
   function renderCalc() {
@@ -5432,6 +5692,47 @@
     saveUiPrefs();
     renderTransit();
   });
+  document.getElementById('transitModeGrid').addEventListener('click', () => {
+    uiPrefs.transitMode = 'grid';
+    saveUiPrefs();
+    renderTransit();
+  });
+  document.getElementById('transitModeList').addEventListener('click', () => {
+    uiPrefs.transitMode = 'list';
+    saveUiPrefs();
+    renderTransit();
+  });
+  document.getElementById('transitSearchBtn').addEventListener('click', () => {
+    const wrap = document.getElementById('transitSearchWrap');
+    const inp = document.getElementById('transitSearchInput');
+    const willShow = wrap.classList.contains('hidden');
+    wrap.classList.toggle('hidden', !willShow);
+    if (willShow) {
+      inp.focus();
+    } else if (transitSearch) {
+      transitSearch = '';
+      inp.value = '';
+      renderTransit();
+    }
+  });
+  document.getElementById('transitSearchInput').addEventListener('input', e => {
+    transitSearch = e.target.value;
+    renderTransit();
+  });
+  document.getElementById('transitSearchClear').addEventListener('click', () => {
+    transitSearch = '';
+    const inp = document.getElementById('transitSearchInput');
+    inp.value = '';
+    document.getElementById('transitSearchWrap').classList.add('hidden');
+    renderTransit();
+  });
+  document.getElementById('transitWaveBar').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-tr-wave]');
+    if (!btn) return;
+    const w = btn.dataset.trWave || 'ALL';
+    transitFilterWave = (transitFilterWave === w && w !== 'ALL') ? 'ALL' : w;
+    renderTransit();
+  });
   document.getElementById('dismissAllDeficitsBtn').addEventListener('click', () => {
     const keys = [
       ...getDeficitGroups().map(g => g.key),
@@ -5778,6 +6079,11 @@
 
   // Transit events
   document.getElementById('transitList').addEventListener('click', e => {
+    const openBtn = e.target.closest('button[data-tr-open]');
+    if (openBtn) {
+      openTransitQuickModal(openBtn.dataset.trOpen);
+      return;
+    }
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
     const { action, id, track } = btn.dataset;

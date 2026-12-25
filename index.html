@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=6.3" />
+  <link rel="stylesheet" href="./styles.css?v=6.4" />
 </head>
 <body>
   <!-- Private Owner Login Gate -->
@@ -265,7 +265,7 @@
       <div class="flex items-center justify-between gap-2 mb-2">
         <div class="min-w-0">
           <h2 style="margin:0; font-size:15px;">Заказы в пути</h2>
-          <p class="text-11 text-muted" style="margin:2px 0 0;">Полная или частичная приёмка на склад в 1 клик</p>
+          <p class="text-11 text-muted" style="margin:2px 0 0;">Нажмите на плитку для приёмки и трека</p>
         </div>
         <button id="addTransitBtn" type="button" class="btn btn-sm btn-sky shrink-0">+ Заказ</button>
       </div>
@@ -279,16 +279,40 @@
         </div>
         <div class="ov-actions-row">
           <select id="transitSortSelect" class="select ov-sort-select" aria-label="Сортировка заказов в пути">
-            <option value="default">↕ Порядок</option>
-            <option value="eta-asc">↕ Прибытие ↑ (ближайшие)</option>
+            <option value="eta-asc">↕ По срокам (ближ.)</option>
+            <option value="mat">↕ По материалам</option>
             <option value="eta-desc">↕ Прибытие ↓ (дальние)</option>
-            <option value="price-asc">↕ Цена ↑</option>
             <option value="price-desc">↕ Цена ↓</option>
+            <option value="price-asc">↕ Цена ↑</option>
             <option value="alpha">↕ А–Я</option>
+            <option value="default">↕ Порядок</option>
           </select>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="transitSearchBtn" type="button" class="btn btn-xs btn-outline ov-tool-btn" title="Поиск по цвету, бренду или треку" aria-label="Поиск заказов в пути">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+            <div class="seg-group" role="group" aria-label="Вид списка в пути">
+              <button id="transitModeGrid" type="button" class="seg-btn seg-btn-xs ov-tool-btn" title="Цветные плитки">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                <span class="hide-xs">Плитки</span>
+              </button>
+              <button id="transitModeList" type="button" class="seg-btn seg-btn-xs ov-tool-btn" title="Компактный список">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+                <span class="hide-xs">Список</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="transitSearchWrap" class="tr-search-wrap hidden">
+          <div class="search-wrap" style="flex:1; min-width:0;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="transitSearchInput" type="search" placeholder="Поиск по цвету, бренду, треку..." class="input" style="min-height:34px; font-size:12.5px;" />
+          </div>
+          <button id="transitSearchClear" type="button" class="btn btn-xs btn-outline shrink-0" title="Очистить поиск">✕</button>
         </div>
       </div>
-      <div id="transitList" class="cards-grid"></div>
+      <div id="transitWaveBar" class="tr-wave-bar no-scrollbar hidden" aria-label="Фильтр по сроку прибытия"></div>
+      <div id="transitList"></div>
     </section>
 
     <!-- TAB 4: CALCULATOR -->
@@ -433,6 +457,6 @@
     <button id="toastUndoBtn" type="button" class="toast-undo hidden">Отменить</button>
   </div>
 
-  <script src="./app.js?v=6.3"></script>
+  <script src="./app.js?v=6.4"></script>
 </body>
 </html>
