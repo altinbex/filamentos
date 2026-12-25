@@ -1829,3 +1829,287 @@ button:disabled {
     padding-right: 8px;
   }
 }
+
+/* v6.0: Pro Period Analytics (Weeks / Months Bar Chart, Balance, Drill-Down) */
+.period-pulse-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 420px) {
+  .period-pulse-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.period-pulse-box {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.period-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.period-delta-up {
+  background: var(--amber-soft);
+  color: var(--amber-text);
+}
+
+.period-delta-down {
+  background: var(--emerald-soft);
+  color: var(--emerald-text);
+}
+
+.period-delta-flat {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-muted);
+}
+
+.period-chart-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.period-legend-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.period-legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.period-chart-scroll {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.period-chart-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(40px, 1fr);
+  gap: 4px;
+  align-items: end;
+  min-height: 138px;
+  padding: 6px 2px 2px;
+}
+
+.period-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 5px 2px 6px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  min-width: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.period-bar-col:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.period-bar-col.active {
+  background: var(--surface-2);
+  border-color: var(--brand);
+}
+
+.period-bar-val {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  min-height: 11px;
+  white-space: nowrap;
+}
+
+.period-bar-col.active .period-bar-val {
+  color: var(--text);
+}
+
+.period-bar-pair {
+  width: 100%;
+  height: 82px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+}
+
+.period-bar-track {
+  width: 11px;
+  max-width: 44%;
+  height: 100%;
+  border-radius: 5px 5px 3px 3px;
+  background: rgba(148, 163, 184, 0.10);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.period-bar-fill {
+  width: 100%;
+  border-radius: 4px 4px 2px 2px;
+  transition: height 0.25s ease;
+}
+
+.period-bar-fill.is-out {
+  background: var(--brand);
+}
+
+.period-bar-fill.is-in {
+  background: var(--sky);
+}
+
+.period-bar-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.period-bar-col.active .period-bar-lbl {
+  color: var(--brand);
+  font-weight: 800;
+}
+
+.period-drill-box {
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.period-balance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 480px) {
+  .period-balance-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .period-balance-net {
+    grid-column: 1 / -1;
+  }
+}
+
+.period-balance-cell {
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.period-item-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.period-list-btn {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.period-list-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.period-list-btn.active {
+  border-color: var(--brand);
+  background: rgba(234, 88, 12, 0.10);
+}
+
+/* v6.1: Unified Buy Forecast Cards (Urgency + Recommended Qty Pill) */
+.card.forecast-warn {
+  border-color: rgba(245, 158, 11, 0.42);
+}
+
+.card.forecast-urgent {
+  border-color: rgba(244, 63, 94, 0.58);
+  background: rgba(244, 63, 94, 0.06);
+}
+
+.qty-rec-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--brand-soft);
+  color: #fdba74;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* v6.2: Responsive Deficit Card Layout (360px-safe with Заказал ×N button) */
+.card.deficit-card-layout {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+@media (max-width: 520px) {
+  .card.deficit-card-layout {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .card.deficit-card-layout .deficit-card-actions {
+    width: 100%;
+  }
+  .card.deficit-card-layout .deficit-card-actions .btn-rose {
+    flex: 1;
+  }
+}

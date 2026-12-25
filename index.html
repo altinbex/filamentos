@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=5.9" />
+  <link rel="stylesheet" href="./styles.css?v=6.2" />
 </head>
 <body>
   <!-- Private Owner Login Gate -->
@@ -238,7 +238,10 @@
 
       <div id="buyForecastBlock" class="hidden" style="margin-bottom:14px;">
         <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap;">
-          <p class="section-heading" style="color:var(--amber); margin:0;">Совет закупить впрок (по скорости расхода)</p>
+          <div class="min-w-0">
+            <p class="section-heading" style="color:var(--amber); margin:0;">Рекомендации по закупке заранее</p>
+            <p id="buyForecastSub" class="text-11 text-muted" style="margin:2px 0 0;">Доставка Pinduoduo · прогноз &le; 21 дн.</p>
+          </div>
           <div class="seg-group" role="group" aria-label="Срок доставки Pinduoduo">
             <button type="button" data-lead-days="21" class="seg-btn seg-btn-xs lead-days-btn">21 дн.</button>
             <button type="button" data-lead-days="30" class="seg-btn seg-btn-xs lead-days-btn">30 дн.</button>
@@ -430,6 +433,6 @@
     <button id="toastUndoBtn" type="button" class="toast-undo hidden">Отменить</button>
   </div>
 
-  <script src="./app.js?v=5.9"></script>
+  <script src="./app.js?v=6.2"></script>
 </body>
 </html>

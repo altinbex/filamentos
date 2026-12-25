@@ -1,4 +1,4 @@
-/* FilamentOS v5.9 — Mobile Card Width Fix, Archive daysUsed & High-Usage Forecast, Auto-Migrate Default Script URL */
+/* FilamentOS v6.2 — Strict Rolling 14-28d Window, Archive Remainder Write-Off, Full Undo/HW Tracking, Adaptive Deficit Cards & Chart Auto-Scroll */
 (() => {
   'use strict';
 
@@ -93,7 +93,8 @@
     ],
     history: [],
     archive: [],
-    dismissedDeficits: []
+    dismissedDeficits: [],
+    usageByDay: {}
   };
 
   // --- Utilities ---
@@ -116,17 +117,80 @@
     return Math.round(Number(n) || 0).toLocaleString('ru-RU');
   }
 
+  function formatLocalIsoDate(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   function todayIso() {
-    return new Date().toISOString().slice(0, 10);
+    return formatLocalIsoDate(new Date());
   }
 
   function currentMonthIso() {
-    return new Date().toISOString().slice(0, 7);
+    return todayIso().slice(0, 7);
   }
 
   function nowTime() {
     const d = new Date();
-    return `${d.toISOString().slice(5, 10)} ${d.toTimeString().slice(0, 5)}`;
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${mm}-${dd} ${d.toTimeString().slice(0, 5)}`;
+  }
+
+  function parseIsoDate(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+
+  function addDaysIso(iso, deltaDays) {
+    const dt = parseIsoDate(iso);
+    if (!dt) return todayIso();
+    dt.setDate(dt.getDate() + deltaDays);
+    return formatLocalIsoDate(dt);
+  }
+
+  function getWeekStartIso(iso) {
+    const dt = parseIsoDate(iso);
+    if (!dt) return todayIso();
+    const dow = dt.getDay(); // 0=Sun..6=Sat
+    const diffToMon = dow === 0 ? -6 : (1 - dow);
+    dt.setDate(dt.getDate() + diffToMon);
+    return formatLocalIsoDate(dt);
+  }
+
+  function formatShortDateRu(iso) {
+    if (!iso || iso.length < 10) return iso || '';
+    return `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+  }
+
+  const MONTHS_SHORT_RU = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+  const MONTHS_FULL_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+
+  function formatMonthShortRu(ym, refYear = null) {
+    if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '';
+    const y = Number(ym.slice(0, 4));
+    const mIdx = Number(ym.slice(5, 7)) - 1;
+    const base = MONTHS_SHORT_RU[mIdx] || ym.slice(5, 7);
+    if (refYear && y !== refYear) return `${base} ${String(y).slice(2)}`;
+    return base;
+  }
+
+  function formatMonthFullRu(ym) {
+    if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '';
+    const y = ym.slice(0, 4);
+    const mIdx = Number(ym.slice(5, 7)) - 1;
+    return `${MONTHS_FULL_RU[mIdx] || ym.slice(5, 7)} ${y}`;
+  }
+
+  function fmtCompactGrams(g) {
+    const n = Math.round(Number(g) || 0);
+    if (n <= 0) return '';
+    if (n >= 1000) return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}к`;
+    return `${n}г`;
   }
 
   function daysSince(isoDate) {
@@ -502,7 +566,9 @@
             rating,
             review: String(a.review || '').trim(),
             archivedAt: String(a.archivedAt || todayIso()).trim(),
-            totalConsumed: Math.max(0, Number(a.totalConsumed) || initial),
+            totalConsumed: (a.totalConsumed !== undefined && a.totalConsumed !== null && a.totalConsumed !== '' && Number.isFinite(Number(a.totalConsumed)))
+              ? Math.max(0, Number(a.totalConsumed))
+              : initial,
             printCount: Math.max(0, Math.round(Number(a.printCount) || 0)),
             daysUsed: Math.max(0, Math.round(Number(a.daysUsed) || 0)),
             avgPerDay: Math.max(0, Number(a.avgPerDay) || 0),
@@ -513,8 +579,122 @@
         })
       : [];
 
+    // 6. Sanitize Permanent Daily Usage Ledger (usageByDay) + one-time backfill from history
+    const sanitizeNumMap = obj => {
+      const out = {};
+      if (!obj || typeof obj !== 'object') return out;
+      Object.keys(obj).forEach(k => {
+        const val = Math.max(0, Number(obj[k]) || 0);
+        if (val > 0) out[String(k)] = Number(val.toFixed(1));
+      });
+      return out;
+    };
+
+    const usageByDay = {};
+    if (raw.usageByDay && typeof raw.usageByDay === 'object' && !Array.isArray(raw.usageByDay)) {
+      Object.keys(raw.usageByDay).forEach(dayKey => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return;
+        const d = raw.usageByDay[dayKey];
+        if (!d || typeof d !== 'object') return;
+        const g = Math.max(0, Math.round(Number(d.g) || 0));
+        const c = Math.max(0, Math.round(Number(d.c) || 0));
+        const hwC = Math.max(0, Math.round(Number(d.hwC) || 0));
+        const hwQ = Math.max(0, Math.round(Number(d.hwQ) || 0));
+        const inG = Math.max(0, Math.round(Number(d.inG) || 0));
+        const inC = Math.max(0, Math.round(Number(d.inC) || 0));
+        const inHwC = Math.max(0, Math.round(Number(d.inHwC) || 0));
+        const m = sanitizeNumMap(d.m);
+        const mc = sanitizeNumMap(d.mc);
+        const inM = sanitizeNumMap(d.inM);
+        const inMc = sanitizeNumMap(d.inMc);
+        const items = {};
+        if (d.items && typeof d.items === 'object') {
+          Object.keys(d.items).forEach(ik => {
+            const it = d.items[ik];
+            if (!it || typeof it !== 'object') return;
+            const ig = Math.max(0, Math.round(Number(it.g) || 0));
+            if (ig <= 0) return;
+            items[ik] = {
+              mat: String(it.mat || 'PLA').trim(),
+              finish: String(it.finish || 'Базовый').trim(),
+              color: String(it.color || 'Без названия').trim(),
+              hex: safeHex(it.hex, '#94a3b8'),
+              g: ig,
+              c: Math.max(0, Math.round(Number(it.c) || 0))
+            };
+          });
+        }
+        if (g > 0 || c > 0 || hwC > 0 || hwQ > 0 || inG > 0 || inC > 0 || inHwC > 0) {
+          usageByDay[dayKey] = { g, c, hwC, hwQ, inG, inC, inHwC, m, mc, inM, inMc, items };
+        }
+      });
+    } else if (history.length) {
+      // One-time backfill from existing history so v5.x users keep past weeks/months
+      const spoolLookup = new Map();
+      spools.forEach(s => spoolLookup.set(s.id, s));
+      archive.forEach(a => { if (a.origId && !spoolLookup.has(a.origId)) spoolLookup.set(a.origId, a); });
+      const ensureDay = dk => {
+        if (!usageByDay[dk]) {
+          usageByDay[dk] = { g: 0, c: 0, hwC: 0, hwQ: 0, inG: 0, inC: 0, inHwC: 0, m: {}, mc: {}, inM: {}, inMc: {}, items: {} };
+        }
+        return usageByDay[dk];
+      };
+      history.forEach(h => {
+        const ym = /^\d{4}-\d{2}$/.test(h.month) ? h.month : currentMonthIso();
+        const year = ym.slice(0, 4);
+        let dk = `${ym}-01`;
+        const atMatch = String(h.at || '').match(/^(\d{2}-\d{2})/);
+        if (atMatch && /^\d{4}-\d{2}-\d{2}$/.test(`${year}-${atMatch[1]}`)) {
+          dk = `${year}-${atMatch[1]}`;
+        }
+        if (h.type === 'deduct' || h.type === 'calc' || h.type === 'weigh' || (h.type === 'edit' && h.grams > 0)) {
+          if (h.mat === 'Фурнитура' || h.hwQty > 0) {
+            const d = ensureDay(dk);
+            d.hwQ += Math.max(0, Math.round(Number(h.hwQty) || 0));
+            d.hwC += Math.max(0, Math.round(Number(h.cost) || 0));
+          } else if (h.grams > 0) {
+            const d = ensureDay(dk);
+            const gg = Math.max(0, Math.round(Number(h.grams) || 0));
+            const cc = Math.max(0, Math.round(Number(h.cost) || 0));
+            const mg = matGroupName(h.mat || 'PLA');
+            d.g += gg;
+            d.c += cc;
+            d.m[mg] = Math.round((d.m[mg] || 0) + gg);
+            d.mc[mg] = Math.round((d.mc[mg] || 0) + cc);
+            const idMatch = String(h.text || '').match(/\b(F-\d+)\b/i);
+            const sp = idMatch ? spoolLookup.get(idMatch[1].toUpperCase()) : null;
+            if (sp) {
+              const ik = normKey(sp.mat, sp.finish, sp.color);
+              if (!d.items[ik]) {
+                d.items[ik] = { mat: sp.mat, finish: sp.finish, color: sp.color, hex: safeHex(sp.hex), g: 0, c: 0 };
+              }
+              d.items[ik].g += gg;
+              d.items[ik].c += cc;
+            }
+          }
+        } else if (h.type === 'receive') {
+          const rm = String(h.text || '').match(/^Принято\s+(\d+)\s+шт\.\s+(\S+)\s+(.+?)\s+\((\d+)\s+г\)/);
+          if (rm) {
+            const d = ensureDay(dk);
+            const q = Number(rm[1]) || 1;
+            const mat = rm[2];
+            const col = rm[3];
+            const gr = Number(rm[4]) || 1000;
+            const totG = q * gr;
+            const mg = matGroupName(mat);
+            const matchSp = spools.find(s => s.mat === mat && normPart(s.color) === normPart(col));
+            const estCost = matchSp ? Math.round(q * (Number(matchSp.price) || 0)) : 0;
+            d.inG += totG;
+            d.inC += estCost;
+            d.inM[mg] = Math.round((d.inM[mg] || 0) + totG);
+            d.inMc[mg] = Math.round((d.inMc[mg] || 0) + estCost);
+          }
+        }
+      });
+    }
+
     return {
-      version: 4,
+      version: 5,
       updatedAt: Math.max(0, Number(raw.updatedAt) || 0),
       spools,
       hardware,
@@ -526,7 +706,8 @@
       archive,
       dismissedDeficits: Array.isArray(raw.dismissedDeficits)
         ? Array.from(new Set(raw.dismissedDeficits.map(x => String(x || '').trim()).filter(Boolean)))
-        : []
+        : [],
+      usageByDay
     };
   }
 
@@ -644,7 +825,8 @@
         stockSortHw: String(raw.stockSortHw || 'default'),
         stockSortArch: String(raw.stockSortArch || 'date-desc'),
         transitSort: String(raw.transitSort || 'eta-asc'),
-        deliveryLeadDays: Number(raw.deliveryLeadDays) === 30 ? 30 : 21
+        deliveryLeadDays: Number(raw.deliveryLeadDays) === 30 ? 30 : 21,
+        statsPeriodMode: raw.statsPeriodMode === 'month' ? 'month' : 'week'
       };
     } catch (e) {
       return {
@@ -654,7 +836,8 @@
         stockSortHw: 'default',
         stockSortArch: 'date-desc',
         transitSort: 'eta-asc',
-        deliveryLeadDays: 21
+        deliveryLeadDays: 21,
+        statsPeriodMode: 'week'
       };
     }
   }
@@ -688,6 +871,8 @@
   let ovTransitExpanded = false;
   let analyticsCacheSig = '';
   let analyticsCacheVal = null;
+  let statsMatFilter = 'ALL';
+  let statsSelectedPeriodKey = '';
   let stockFilterMin300 = false;
   let stockFilterLow = false;
   let stockFilterStale = false;
@@ -1030,6 +1215,105 @@
     undoSnapshot = clone(state);
   }
 
+  function ensureUsageDay(dateIso = null) {
+    const dk = (dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso)) ? dateIso : todayIso();
+    if (!state.usageByDay || typeof state.usageByDay !== 'object') state.usageByDay = {};
+    if (!state.usageByDay[dk]) {
+      state.usageByDay[dk] = { g: 0, c: 0, hwC: 0, hwQ: 0, inG: 0, inC: 0, inHwC: 0, m: {}, mc: {}, inM: {}, inMc: {}, items: {} };
+    }
+    return state.usageByDay[dk];
+  }
+
+  function cleanupUsageDay(dk) {
+    if (!state.usageByDay || !state.usageByDay[dk]) return;
+    const d = state.usageByDay[dk];
+    if ((d.g || 0) <= 0 && (d.c || 0) <= 0 && (d.hwC || 0) <= 0 && (d.hwQ || 0) <= 0 && (d.inG || 0) <= 0 && (d.inC || 0) <= 0 && (d.inHwC || 0) <= 0) {
+      delete state.usageByDay[dk];
+    }
+  }
+
+  /**
+   * Records filament consumption (gramsDelta > 0) or same-day typo correction (gramsDelta < 0).
+   * Returns actual reverted grams when gramsDelta < 0.
+   */
+  function recordDailyFilamentUsage(spool, gramsDelta, { costOverride = null, dateIso = null } = {}) {
+    if (!spool) return 0;
+    const delta = Math.round(Number(gramsDelta) || 0);
+    if (delta === 0) return 0;
+    const dk = (dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso)) ? dateIso : todayIso();
+    const matGrp = matGroupName(spool.mat);
+    const key = normKey(spool.mat, spool.finish, spool.color);
+    const cpg = spoolCostPerGram(spool);
+
+    if (delta > 0) {
+      const d = ensureUsageDay(dk);
+      const cost = Math.max(0, Math.round(costOverride !== null ? costOverride : delta * cpg));
+      d.g = Math.round((d.g || 0) + delta);
+      d.c = Math.round((d.c || 0) + cost);
+      d.m[matGrp] = Math.round((d.m[matGrp] || 0) + delta);
+      d.mc[matGrp] = Math.round((d.mc[matGrp] || 0) + cost);
+      if (!d.items[key]) {
+        d.items[key] = {
+          mat: spool.mat,
+          finish: spool.finish,
+          color: spool.color,
+          hex: safeHex(spool.hex),
+          g: 0,
+          c: 0
+        };
+      }
+      d.items[key].g = Math.round((d.items[key].g || 0) + delta);
+      d.items[key].c = Math.round((d.items[key].c || 0) + cost);
+      return delta;
+    }
+
+    // Same-day typo correction: only revert up to what was logged TODAY for this item
+    const d = state.usageByDay && state.usageByDay[dk];
+    if (!d || !d.items || !d.items[key] || (d.items[key].g || 0) <= 0) return 0;
+    const revertG = Math.min(d.items[key].g, Math.abs(delta));
+    if (revertG <= 0) return 0;
+    const revertC = Math.min(d.items[key].c || Math.round(revertG * cpg), Math.round(revertG * cpg));
+    d.items[key].g = Math.max(0, Math.round(d.items[key].g - revertG));
+    d.items[key].c = Math.max(0, Math.round((d.items[key].c || 0) - revertC));
+    if (d.items[key].g <= 0) delete d.items[key];
+    d.g = Math.max(0, Math.round((d.g || 0) - revertG));
+    d.c = Math.max(0, Math.round((d.c || 0) - revertC));
+    d.m[matGrp] = Math.max(0, Math.round((d.m[matGrp] || 0) - revertG));
+    if (d.m[matGrp] <= 0) delete d.m[matGrp];
+    d.mc[matGrp] = Math.max(0, Math.round((d.mc[matGrp] || 0) - revertC));
+    if (d.mc[matGrp] <= 0) delete d.mc[matGrp];
+    cleanupUsageDay(dk);
+    return revertG;
+  }
+
+  function recordDailyHardwareUsage(hwQty, cost, dateIso = null) {
+    const q = Math.max(0, Math.round(Number(hwQty) || 0));
+    const c = Math.max(0, Math.round(Number(cost) || 0));
+    if (q <= 0 && c <= 0) return;
+    const d = ensureUsageDay(dateIso);
+    d.hwQ = Math.round((d.hwQ || 0) + q);
+    d.hwC = Math.round((d.hwC || 0) + c);
+  }
+
+  function recordDailyFilamentRestock(mat, grams, cost, dateIso = null) {
+    const g = Math.max(0, Math.round(Number(grams) || 0));
+    const c = Math.max(0, Math.round(Number(cost) || 0));
+    if (g <= 0 && c <= 0) return;
+    const d = ensureUsageDay(dateIso);
+    const matGrp = matGroupName(mat);
+    d.inG = Math.round((d.inG || 0) + g);
+    d.inC = Math.round((d.inC || 0) + c);
+    d.inM[matGrp] = Math.round((d.inM[matGrp] || 0) + g);
+    d.inMc[matGrp] = Math.round((d.inMc[matGrp] || 0) + c);
+  }
+
+  function recordDailyHardwareRestock(cost, dateIso = null) {
+    const c = Math.max(0, Math.round(Number(cost) || 0));
+    if (c <= 0) return;
+    const d = ensureUsageDay(dateIso);
+    d.inHwC = Math.round((d.inHwC || 0) + c);
+  }
+
   function logAction(type, text, meta = {}) {
     state.history.unshift({
       id: Date.now() + Math.random(),
@@ -1305,14 +1589,16 @@
 
   function clearDismissedDeficit(key) {
     if (!key || !Array.isArray(state.dismissedDeficits) || !state.dismissedDeficits.length) return;
-    if (state.dismissedDeficits.includes(key)) {
-      state.dismissedDeficits = state.dismissedDeficits.filter(x => x !== key);
+    const fcKey = 'fc:' + key;
+    if (state.dismissedDeficits.includes(key) || state.dismissedDeficits.includes(fcKey)) {
+      state.dismissedDeficits = state.dismissedDeficits.filter(x => x !== key && x !== fcKey);
     }
   }
 
   function computeConsumptionAnalytics() {
     const leadDaysPref = Number(uiPrefs.deliveryLeadDays) === 30 ? 30 : 21;
-    const sig = `${todayIso()}|${state.updatedAt || 0}|${leadDaysPref}|${(state.spools || []).length}|${(state.archive || []).length}|${(state.transit || []).length}`;
+    const usageDaysCount = state.usageByDay ? Object.keys(state.usageByDay).length : 0;
+    const sig = `${todayIso()}|${state.updatedAt || 0}|${leadDaysPref}|${(state.spools || []).length}|${(state.archive || []).length}|${(state.transit || []).length}|${usageDaysCount}`;
     if (analyticsCacheVal && analyticsCacheSig === sig) {
       return analyticsCacheVal;
     }
@@ -1324,9 +1610,11 @@
 
     function addEntry(item, isArchived) {
       const st = getSpoolStats(item);
-      const consumed = isArchived ? Math.max(Number(item.totalConsumed) || 0, Number(item.initial) || 1000) : st.consumed;
+      const initFallback = Math.max(100, Number(item.initial) || 1000);
+      const hasArchConsumed = item.totalConsumed !== undefined && item.totalConsumed !== null && item.totalConsumed !== '' && Number.isFinite(Number(item.totalConsumed));
+      const consumed = isArchived ? (hasArchConsumed ? Math.max(0, Number(item.totalConsumed)) : initFallback) : st.consumed;
       const prints = st.prints;
-      const cpg = (Number(item.price) || 0) / Math.max(100, Number(item.initial) || 1000);
+      const cpg = (Number(item.price) || 0) / initFallback;
       totalConsumed += consumed;
       totalCost += consumed * cpg;
       totalPrints += prints;
@@ -1351,13 +1639,23 @@
           transitGrams: 0,
           spoolsCount: 0,
           archivedCount: 0,
-          minNeed: 250
+          minNeed: 250,
+          earliestStart: '',
+          latestUsed: ''
         });
       }
       const g = groupMap.get(key);
       g.totalConsumed += consumed;
       g.totalPrints += prints;
       if (st.daysActive > 0 && consumed > 0) g.totalDays += st.daysActive;
+      const sIso = st.startIso || '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(sIso) && (!g.earliestStart || sIso < g.earliestStart)) {
+        g.earliestStart = sIso;
+      }
+      const lIso = String(item.lastUsed || item.archivedAt || sIso || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(lIso) && (!g.latestUsed || lIso > g.latestUsed)) {
+        g.latestUsed = lIso;
+      }
       if (isArchived) {
         g.archivedCount += 1;
       } else {
@@ -1380,23 +1678,74 @@
       }
     });
 
+    // Rolling 14-28 day consumption window from permanent daily ledger (usageByDay)
+    const today = todayIso();
+    const usageDays = Object.keys(state.usageByDay || {})
+      .filter(dk => /^\d{4}-\d{2}-\d{2}$/.test(dk) && (state.usageByDay[dk]?.g || 0) > 0)
+      .sort();
+    let ledgerSpanDays = 0;
+    if (usageDays.length) {
+      const firstDt = parseIsoDate(usageDays[0]);
+      const todayDt = parseIsoDate(today);
+      if (firstDt && todayDt) {
+        ledgerSpanDays = Math.max(1, Math.floor((todayDt.getTime() - firstDt.getTime()) / 86400000) + 1);
+      }
+    }
+    const rollingWindowDays = ledgerSpanDays >= 14 ? Math.min(28, ledgerSpanDays) : 0;
+    const rollingStartIso = rollingWindowDays > 0 ? addDaysIso(today, -(rollingWindowDays - 1)) : '';
+    const rollingByKey = new Map();
+    if (rollingWindowDays > 0) {
+      usageDays.forEach(dk => {
+        if (dk < rollingStartIso || dk > today) return;
+        const items = state.usageByDay[dk]?.items || {};
+        Object.keys(items).forEach(ik => {
+          const ig = Number(items[ik]?.g) || 0;
+          if (ig > 0) rollingByKey.set(ik, (rollingByKey.get(ik) || 0) + ig);
+        });
+      });
+    }
+
+    const todayDtForSpan = parseIsoDate(today);
     const leadDays = Number(uiPrefs.deliveryLeadDays) === 30 ? 30 : 21;
     const groups = Array.from(groupMap.values()).map(g => {
-      const hasMinBase = g.totalDays >= 3;
-      const gramsPerDay = hasMinBase && g.totalConsumed > 0
-        ? Number((g.totalConsumed / g.totalDays).toFixed(1))
+      const rollingGrams = rollingWindowDays > 0 ? (rollingByKey.get(g.key) || 0) : 0;
+      let groupSpanDays = 0;
+      if (g.earliestStart && todayDtForSpan) {
+        const esDt = parseIsoDate(g.earliestStart);
+        if (esDt) groupSpanDays = Math.max(1, Math.floor((todayDtForSpan.getTime() - esDt.getTime()) / 86400000) + 1);
+      }
+      let daysSinceLast = 0;
+      if (g.latestUsed && todayDtForSpan) {
+        const luDt = parseIsoDate(g.latestUsed);
+        if (luDt) daysSinceLast = Math.max(0, Math.floor((todayDtForSpan.getTime() - luDt.getTime()) / 86400000));
+      }
+      const isEstablishedOrDormant = g.totalDays >= 14 || groupSpanDays >= 14 || daysSinceLast >= 14;
+      const useRolling = rollingWindowDays >= 14 && isEstablishedOrDormant;
+      const effectiveWindow = useRolling
+        ? Math.min(rollingWindowDays, Math.max(14, groupSpanDays || rollingWindowDays))
         : 0;
+      const hasMinBase = useRolling || g.totalDays >= 3;
+      const gramsPerDay = useRolling
+        ? (rollingGrams > 0 ? Number((rollingGrams / effectiveWindow).toFixed(1)) : 0)
+        : (hasMinBase && g.totalConsumed > 0 ? Number((g.totalConsumed / g.totalDays).toFixed(1)) : 0);
       const gramsPerWeek = Math.round(gramsPerDay * 7);
       const effectiveStock = Math.max(0, g.currentAvail) + g.transitGrams;
       const estDaysLeft = gramsPerDay > 0 ? Math.round(effectiveStock / gramsPerDay) : null;
       const priceInfo = suggestFilamentPrice(g.mat, g.finish, g.brand);
+      const targetGrams = gramsPerDay > 0
+        ? Math.round(gramsPerDay * leadDays)
+        : Math.max(1000, g.totalConsumed);
+      const shortfallGrams = Math.max(1000, targetGrams - effectiveStock);
+      const recommendedQty = Math.max(1, Math.min(10, Math.ceil(shortfallGrams / 1000)));
       return {
         ...g,
         hasMinBase,
         gramsPerDay,
         gramsPerWeek,
+        rateWindowDays: effectiveWindow,
         effectiveStock,
         estDaysLeft,
+        recommendedQty,
         suggestedPrice: priceInfo.price,
         priceReason: priceInfo.reason
       };
@@ -1456,7 +1805,7 @@
       b.ratingSum += Math.max(1, Math.min(5, Number(a.rating) || 4));
       b.priceSum += price;
       b.cpgSum += price / init;
-      b.consumedSum += Math.max(Number(a.totalConsumed) || 0, init);
+      b.consumedSum += (a.totalConsumed !== undefined && a.totalConsumed !== null && a.totalConsumed !== '' && Number.isFinite(Number(a.totalConsumed))) ? Math.max(0, Number(a.totalConsumed)) : init;
       if (a.mat) b.mats.add(a.mat);
     });
 
@@ -1485,6 +1834,200 @@
       brandRatings
     };
     return analyticsCacheVal;
+  }
+
+
+  function computePeriodAnalytics(mode = 'week', matFilter = 'ALL') {
+    const today = todayIso();
+    const todayDt = parseIsoDate(today) || new Date();
+    const curYear = todayDt.getFullYear();
+    const curMonthIdx = todayDt.getMonth(); // 0..11
+    const usageMap = state.usageByDay || {};
+    const allDates = Object.keys(usageMap).filter(dk => /^\d{4}-\d{2}-\d{2}$/.test(dk)).sort();
+
+    const buckets = [];
+    const bucketByKey = new Map();
+
+    if (mode === 'week') {
+      const curMon = getWeekStartIso(today);
+      const numWeeks = 8;
+      for (let i = numWeeks - 1; i >= 0; i--) {
+        const mon = addDaysIso(curMon, -7 * i);
+        const sun = addDaysIso(mon, 6);
+        const b = {
+          key: mon,
+          shortLabel: formatShortDateRu(mon),
+          fullLabel: `${formatShortDateRu(mon)} – ${formatShortDateRu(sun)}`,
+          isCurrent: i === 0,
+          grams: 0,
+          cost: 0,
+          inGrams: 0,
+          inCost: 0,
+          hwQty: 0,
+          hwCost: 0,
+          inHwCost: 0,
+          mats: {},
+          itemsMap: new Map()
+        };
+        buckets.push(b);
+        bucketByKey.set(mon, b);
+      }
+    } else {
+      let numMonths = 6;
+      if (allDates.length) {
+        const firstDt = parseIsoDate(allDates[0]);
+        if (firstDt) {
+          const span = (curYear - firstDt.getFullYear()) * 12 + (curMonthIdx - firstDt.getMonth()) + 1;
+          numMonths = Math.max(6, Math.min(12, span));
+        }
+      }
+      for (let i = numMonths - 1; i >= 0; i--) {
+        const dt = new Date(curYear, curMonthIdx - i, 1);
+        const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        const b = {
+          key: ym,
+          shortLabel: formatMonthShortRu(ym, curYear),
+          fullLabel: formatMonthFullRu(ym),
+          isCurrent: i === 0,
+          grams: 0,
+          cost: 0,
+          inGrams: 0,
+          inCost: 0,
+          hwQty: 0,
+          hwCost: 0,
+          inHwCost: 0,
+          mats: {},
+          itemsMap: new Map()
+        };
+        buckets.push(b);
+        bucketByKey.set(ym, b);
+      }
+    }
+
+    allDates.forEach(dk => {
+      const pKey = mode === 'week' ? getWeekStartIso(dk) : dk.slice(0, 7);
+      const b = bucketByKey.get(pKey);
+      if (!b) return;
+      const d = usageMap[dk];
+      if (!d) return;
+
+      if (matFilter === 'ALL') {
+        b.grams += Number(d.g) || 0;
+        b.cost += Number(d.c) || 0;
+        b.inGrams += Number(d.inG) || 0;
+        b.inCost += Number(d.inC) || 0;
+        b.hwQty += Number(d.hwQ) || 0;
+        b.hwCost += Number(d.hwC) || 0;
+        b.inHwCost += Number(d.inHwC) || 0;
+        Object.keys(d.m || {}).forEach(mg => {
+          b.mats[mg] = (b.mats[mg] || 0) + (Number(d.m[mg]) || 0);
+        });
+      } else {
+        const mgG = Number(d.m?.[matFilter]) || 0;
+        const mgC = Number(d.mc?.[matFilter]) || 0;
+        const mgInG = Number(d.inM?.[matFilter]) || 0;
+        const mgInC = Number(d.inMc?.[matFilter]) || 0;
+        b.grams += mgG;
+        b.cost += mgC;
+        b.inGrams += mgInG;
+        b.inCost += mgInC;
+        if (mgG > 0) b.mats[matFilter] = (b.mats[matFilter] || 0) + mgG;
+      }
+
+      const items = d.items || {};
+      Object.keys(items).forEach(ik => {
+        const it = items[ik];
+        if (!it || (Number(it.g) || 0) <= 0) return;
+        if (matFilter !== 'ALL' && matGroupName(it.mat) !== matFilter) return;
+        if (!b.itemsMap.has(ik)) {
+          b.itemsMap.set(ik, {
+            key: ik,
+            mat: it.mat,
+            finish: it.finish,
+            color: it.color,
+            hex: safeHex(it.hex),
+            grams: 0,
+            cost: 0
+          });
+        }
+        const entry = b.itemsMap.get(ik);
+        entry.grams += Number(it.g) || 0;
+        entry.cost += Number(it.c) || 0;
+      });
+    });
+
+    const finalized = buckets.map(b => {
+      const items = Array.from(b.itemsMap.values()).sort((a, c) => c.grams - a.grams);
+      const matList = Object.keys(b.mats)
+        .map(m => ({ mat: m, grams: Math.round(b.mats[m]), pct: b.grams > 0 ? Math.round((b.mats[m] / b.grams) * 100) : 0 }))
+        .filter(x => x.grams > 0)
+        .sort((a, c) => c.grams - a.grams);
+      return {
+        key: b.key,
+        shortLabel: b.shortLabel,
+        fullLabel: b.fullLabel,
+        isCurrent: b.isCurrent,
+        grams: Math.round(b.grams),
+        cost: Math.round(b.cost),
+        inGrams: Math.round(b.inGrams),
+        inCost: Math.round(b.inCost),
+        netBalanceGrams: Math.round(b.inGrams - b.grams),
+        hwQty: Math.round(b.hwQty),
+        hwCost: Math.round(b.hwCost),
+        inHwCost: Math.round(b.inHwCost),
+        matList,
+        items
+      };
+    });
+
+    const cur = finalized[finalized.length - 1] || null;
+    const prev = finalized.length >= 2 ? finalized[finalized.length - 2] : null;
+    const deltaPct = (cur && prev && prev.grams > 0)
+      ? Math.round(((cur.grams - prev.grams) / prev.grams) * 100)
+      : null;
+
+    let projectedGrams = null;
+    let projectedCost = null;
+    let paceLabel = '';
+    if (cur && cur.grams > 0) {
+      if (mode === 'month') {
+        const dayOfMonth = todayDt.getDate();
+        const daysInMonth = new Date(curYear, curMonthIdx + 1, 0).getDate();
+        if (dayOfMonth >= 2 && dayOfMonth < daysInMonth) {
+          projectedGrams = Math.round((cur.grams / dayOfMonth) * daysInMonth);
+          projectedCost = Math.round((cur.cost / dayOfMonth) * daysInMonth);
+          paceLabel = `Прогноз на конец месяца (${dayOfMonth}/${daysInMonth} дн.)`;
+        }
+      } else {
+        const dow = todayDt.getDay();
+        const dayOfWeek = dow === 0 ? 7 : dow;
+        if (dayOfWeek >= 2 && dayOfWeek < 7) {
+          projectedGrams = Math.round((cur.grams / dayOfWeek) * 7);
+          projectedCost = Math.round((cur.cost / dayOfWeek) * 7);
+          paceLabel = `Прогноз на конец недели (${dayOfWeek}/7 дн.)`;
+        }
+      }
+    }
+
+    const maxBarGrams = Math.max(
+      100,
+      ...finalized.map(b => Math.max(b.grams, b.inGrams))
+    );
+    const hasAnyData = finalized.some(b => b.grams > 0 || b.inGrams > 0 || b.hwCost > 0 || b.inHwCost > 0);
+
+    return {
+      mode,
+      matFilter,
+      buckets: finalized,
+      current: cur,
+      previous: prev,
+      deltaPct,
+      projectedGrams,
+      projectedCost,
+      paceLabel,
+      maxBarGrams,
+      hasAnyData
+    };
   }
 
   function renderOverview() {
@@ -1933,6 +2476,209 @@
 
   function renderStatisticsStock() {
     const an = computeConsumptionAnalytics();
+    const pMode = uiPrefs.statsPeriodMode === 'month' ? 'month' : 'week';
+    const hasOtherMat = Object.values(state.usageByDay || {}).some(d =>
+      (Number(d?.m?.['Другие']) || 0) > 0 || (Number(d?.inM?.['Другие']) || 0) > 0
+    );
+    if (!hasOtherMat && statsMatFilter === 'Другие') statsMatFilter = 'ALL';
+    const statMatOptions = hasOtherMat ? ['ALL', 'PLA', 'PETG', 'TPU', 'Другие'] : ['ALL', 'PLA', 'PETG', 'TPU'];
+    const pa = computePeriodAnalytics(pMode, statsMatFilter);
+    if (!pa.buckets.some(b => b.key === statsSelectedPeriodKey)) {
+      statsSelectedPeriodKey = pa.current ? pa.current.key : '';
+    }
+    const selBucket = pa.buckets.find(b => b.key === statsSelectedPeriodKey) || pa.current;
+
+    const deltaHtml = (() => {
+      if (!pa.current) return '';
+      if (pa.deltaPct === null) {
+        return `<span class="period-delta-pill period-delta-flat">${pa.previous && pa.previous.grams === 0 && pa.current.grams > 0 ? 'Новый старт' : 'Нет базы'}</span>`;
+      }
+      if (pa.deltaPct > 0) return `<span class="period-delta-pill period-delta-up">+${pa.deltaPct}% к прошл.</span>`;
+      if (pa.deltaPct < 0) return `<span class="period-delta-pill period-delta-down">${pa.deltaPct}% к прошл.</span>`;
+      return `<span class="period-delta-pill period-delta-flat">0% к прошл.</span>`;
+    })();
+
+    const balanceMeta = b => {
+      if (!b) return { text: '0 г', cls: 'color:var(--text-muted);', sub: 'в балансе' };
+      if (b.netBalanceGrams > 0) return { text: `+${(b.netBalanceGrams / 1000).toFixed(2)} кг`, cls: 'color:var(--emerald-text);', sub: 'запас растёт' };
+      if (b.netBalanceGrams < 0) return { text: `−${(Math.abs(b.netBalanceGrams) / 1000).toFixed(2)} кг`, cls: 'color:var(--rose-text);', sub: 'склад расходуется' };
+      return { text: '0 г', cls: 'color:var(--text-muted);', sub: 'в балансе' };
+    };
+    const selBal = balanceMeta(selBucket);
+    const curBal = balanceMeta(pa.current);
+
+    const periodCardHtml = `
+      <div class="card">
+        <div class="flex items-center justify-between gap-2" style="flex-wrap:wrap;">
+          <div>
+            <span class="text-sm font-bold">Динамика расхода и баланс склада</span>
+            <div class="text-11 text-muted">Нажмите на столбец или период для детализации</div>
+          </div>
+          <div class="seg-group" role="group" aria-label="Период статистики">
+            <button type="button" data-stat-period-mode="week" class="seg-btn seg-btn-xs ${pMode === 'week' ? 'active' : ''}">Недели</button>
+            <button type="button" data-stat-period-mode="month" class="seg-btn seg-btn-xs ${pMode === 'month' ? 'active' : ''}">Месяцы</button>
+          </div>
+        </div>
+
+        <div class="chip-row no-scrollbar">
+          ${statMatOptions.map(m => `
+            <button type="button" data-stat-mat="${m}" class="chip chip-xs ${statsMatFilter === m ? 'active' : ''}">${m === 'ALL' ? 'Все материалы' : m}</button>
+          `).join('')}
+        </div>
+
+        <div class="period-pulse-grid">
+          <div class="period-pulse-box">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-11 text-muted">${pMode === 'week' ? 'Эта неделя' : 'Этот месяц'}</span>
+              ${deltaHtml}
+            </div>
+            <div class="font-bold tabular" style="font-size:15px;">
+              ${pa.current ? (pa.current.grams / 1000).toFixed(2) : '0.00'} кг
+              <span class="text-11 text-muted" style="font-weight:400;">· ${fmtNum(pa.current ? pa.current.cost : 0)} ₸</span>
+            </div>
+            <div class="text-11 text-muted tabular">
+              Пополнено: +${pa.current ? (pa.current.inGrams / 1000).toFixed(2) : '0.00'} кг · <span style="${curBal.cls}">${curBal.sub}</span>
+            </div>
+          </div>
+
+          <div class="period-pulse-box">
+            <div class="text-11 text-muted">${pa.paceLabel || (pMode === 'week' ? 'Прогноз недели' : 'Прогноз месяца')}</div>
+            ${pa.projectedGrams !== null ? `
+              <div class="font-bold tabular" style="font-size:15px; color:var(--amber);">
+                ~${(pa.projectedGrams / 1000).toFixed(2)} кг
+                <span class="text-11 text-muted" style="font-weight:400;">· ~${fmtNum(pa.projectedCost)} ₸</span>
+              </div>
+              <div class="text-11 text-muted">ориентир бюджета при текущем темпе</div>
+            ` : `
+              <div class="font-bold tabular" style="font-size:14px; color:var(--text-muted);">—</div>
+              <div class="text-11 text-muted">${pa.current && pa.current.grams > 0 ? 'появится со 2-го дня периода' : 'появится после первых взвешиваний'}</div>
+            `}
+          </div>
+        </div>
+
+        <div class="period-chart-legend">
+          <div class="period-legend-items">
+            <span><span class="period-legend-dot" style="background:var(--brand);"></span>Списано</span>
+            <span><span class="period-legend-dot" style="background:var(--sky);"></span>Пополнено</span>
+          </div>
+          <span class="tabular">Пик: ${(pa.maxBarGrams / 1000).toFixed(1)} кг</span>
+        </div>
+
+        <div class="period-chart-scroll no-scrollbar">
+          <div class="period-chart-grid">
+            ${pa.buckets.map(b => {
+              const outH = b.grams > 0 ? Math.max(6, Math.round((b.grams / pa.maxBarGrams) * 100)) : 0;
+              const inH = b.inGrams > 0 ? Math.max(6, Math.round((b.inGrams / pa.maxBarGrams) * 100)) : 0;
+              const isAct = selBucket && b.key === selBucket.key;
+              return `
+                <button type="button" data-stat-period="${esc(b.key)}" class="period-bar-col ${isAct ? 'active' : ''}" title="${esc(b.fullLabel)}: списано ${fmtNum(b.grams)} г, пополнено ${fmtNum(b.inGrams)} г">
+                  <span class="period-bar-val">${esc(fmtCompactGrams(b.grams))}</span>
+                  <div class="period-bar-pair">
+                    <div class="period-bar-track"><div class="period-bar-fill is-out" style="height:${outH}%;"></div></div>
+                    <div class="period-bar-track"><div class="period-bar-fill is-in" style="height:${inH}%;"></div></div>
+                  </div>
+                  <span class="period-bar-lbl">${esc(b.shortLabel)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        ${selBucket ? `
+          <div class="period-drill-box">
+            <div class="flex items-center justify-between gap-2" style="flex-wrap:wrap;">
+              <div class="text-xs font-bold">
+                Детализация: ${esc(selBucket.fullLabel)}${selBucket.isCurrent ? ' <span class="badge badge-ok" style="margin-left:4px;">Текущий</span>' : ''}
+              </div>
+              <span class="text-11 text-muted">${statsMatFilter === 'ALL' ? 'Все материалы' : esc(statsMatFilter)}</span>
+            </div>
+
+            <div class="period-balance-grid">
+              <div class="period-balance-cell">
+                <div class="text-11 text-muted">Списано</div>
+                <div class="text-xs font-bold tabular" style="color:var(--brand);">${(selBucket.grams / 1000).toFixed(2)} кг</div>
+                <div class="text-11 text-muted tabular">${fmtNum(selBucket.cost)} ₸</div>
+              </div>
+              <div class="period-balance-cell">
+                <div class="text-11 text-muted">Пополнено</div>
+                <div class="text-xs font-bold tabular" style="color:var(--sky);">+${(selBucket.inGrams / 1000).toFixed(2)} кг</div>
+                <div class="text-11 text-muted tabular">${fmtNum(selBucket.inCost)} ₸</div>
+              </div>
+              <div class="period-balance-cell period-balance-net">
+                <div class="text-11 text-muted">Баланс склада</div>
+                <div class="text-xs font-bold tabular" style="${selBal.cls}">${selBal.text}</div>
+                <div class="text-11 text-muted">${selBal.sub}</div>
+              </div>
+            </div>
+
+            ${statsMatFilter === 'ALL' && selBucket.matList.length ? `
+              <div class="stats-mat-row">
+                ${selBucket.matList.map(m => `<span class="badge ${matBadgeClass(m.mat)}">${esc(m.mat)}: ${fmtNum(m.grams)} г (${m.pct}%)</span>`).join('')}
+              </div>
+            ` : ''}
+
+            ${statsMatFilter === 'ALL' && (selBucket.hwQty > 0 || selBucket.hwCost > 0 || selBucket.inHwCost > 0) ? `
+              <div class="text-11 text-muted" style="padding:6px 8px; border-radius:8px; background:var(--surface); border:1px solid var(--border);">
+                🔩 <strong>Фурнитура (отдельно):</strong>
+                ${selBucket.hwQty > 0 || selBucket.hwCost > 0 ? `списано ${fmtNum(selBucket.hwQty)} шт. (${fmtNum(selBucket.hwCost)} ₸)` : 'списаний нет'}
+                ${selBucket.inHwCost > 0 ? ` · пополнено на ${fmtNum(selBucket.inHwCost)} ₸` : ''}
+              </div>
+            ` : ''}
+
+            ${selBucket.items.length ? `
+              <div style="display:flex; flex-direction:column; gap:5px;">
+                <div class="text-11 text-muted font-bold">Какие цвета ушли за период:</div>
+                ${selBucket.items.slice(0, 8).map(it => {
+                  const pct = selBucket.grams > 0 ? Math.round((it.grams / selBucket.grams) * 100) : 0;
+                  return `
+                    <div class="period-item-row">
+                      <div class="flex items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-15 min-w-0">
+                          <span class="color-dot ${isTransparent(it) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(it.hex)};"></span>
+                          <span class="font-bold truncate">${esc(it.color)}</span>
+                          <span class="badge ${matBadgeClass(it.mat)}">${esc(it.mat)}</span>
+                        </div>
+                        <div class="text-right tabular shrink-0">
+                          <strong>${fmtNum(it.grams)} г</strong>
+                          <span class="text-11 text-muted"> · ${fmtNum(it.cost)} ₸ (${pct}%)</span>
+                        </div>
+                      </div>
+                      <div class="progress-track">
+                        <div class="progress-fill" style="width:${pct}%; background:var(--brand);"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : `<div class="text-11 text-muted">${selBucket.grams > 0 ? 'Общий расход учтён (по старым записям без привязки к цвету).' : 'За этот период списаний пластика не было.'}</div>`}
+          </div>
+        ` : ''}
+
+        ${pa.hasAnyData ? `
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            <div class="text-11 text-muted font-bold">Сводка по ${pMode === 'week' ? 'неделям' : 'месяцам'}:</div>
+            ${[...pa.buckets].reverse().filter(b => b.isCurrent || b.grams > 0 || b.inGrams > 0 || b.hwCost > 0).slice(0, 6).map(b => {
+              const isAct = selBucket && b.key === selBucket.key;
+              return `
+                <button type="button" data-stat-period="${esc(b.key)}" class="period-list-btn ${isAct ? 'active' : ''}">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold truncate">${esc(b.fullLabel)}</div>
+                    <div class="text-11 text-muted tabular">
+                      ${b.matList.length ? b.matList.map(m => `${m.mat} ${fmtNum(m.grams)}г`).join(' · ') : (b.inGrams > 0 ? 'Только пополнение склада' : 'Без расхода')}
+                    </div>
+                  </div>
+                  <div class="text-right tabular shrink-0">
+                    <div class="text-xs font-bold">${(b.grams / 1000).toFixed(2)} кг <span class="text-11 text-muted" style="font-weight:400;">· ${fmtNum(b.cost)} ₸</span></div>
+                    ${b.inGrams > 0 ? `<div class="text-11" style="color:var(--sky);">+${(b.inGrams / 1000).toFixed(2)} кг приход</div>` : ''}
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : `<div class="text-xs text-muted">Дневная история копится автоматически после каждого взвешивания, списания или правки веса катушки.</div>`}
+      </div>
+    `;
+
     const listEl = document.getElementById('stockList');
 
     listEl.innerHTML = `
@@ -1960,8 +2706,10 @@
           </div>
         </div>
 
+        ${periodCardHtml}
+
         <div class="card">
-          <div class="text-sm font-bold mb-2">Расход по материалам</div>
+          <div class="text-sm font-bold mb-2">Расход по материалам (за всё время)</div>
           ${an.matBreakdown.length ? `
             <div style="display:flex; flex-direction:column; gap:8px;">
               ${an.matBreakdown.map(m => `
@@ -1977,44 +2725,6 @@
               `).join('')}
             </div>
           ` : `<div class="text-xs text-muted">Пока нет данных о расходе — списывайте филамент после печатей, и статистика появится автоматически.</div>`}
-        </div>
-
-        <div class="card">
-          <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap;">
-            <div>
-              <span class="text-sm font-bold" style="color:var(--amber);">Рекомендации по закупке заранее</span>
-              <div class="text-11 text-muted">Доставка Pinduoduo · прогноз &le; ${an.leadDays} дн. (база от 3 дн.)</div>
-            </div>
-            <div class="seg-group" role="group" aria-label="Срок доставки Pinduoduo">
-              <button type="button" data-lead-days="21" class="seg-btn seg-btn-xs ${an.leadDays === 21 ? 'active' : ''}">21 дн.</button>
-              <button type="button" data-lead-days="30" class="seg-btn seg-btn-xs ${an.leadDays === 30 ? 'active' : ''}">30 дн.</button>
-            </div>
-          </div>
-          ${an.recommendations.length ? `
-            <div style="display:flex; flex-direction:column; gap:8px;">
-              ${an.recommendations.map(r => `
-                <div class="group-spool-row" style="flex-wrap:wrap;">
-                  <div class="flex items-center gap-2 min-w-0 flex-1">
-                    <div class="swatch-box ${isTransparent(r) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(r.hex)};"></div>
-                    <div class="min-w-0">
-                      <div class="text-sm font-bold truncate">${esc(r.color)} (${esc(r.mat)} ${esc(r.finish)})</div>
-                      <div class="text-11 text-muted">
-                        ${r.lowDataFallback
-                          ? `Расход ${fmtNum(r.totalConsumed)} г (стаж ${r.totalDays} дн.) · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:var(--amber);">ходовой — стоит пополнить</strong>`
-                          : `Расход ~${fmtNum(r.gramsPerWeek)} г/нед · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:${(r.estDaysLeft ?? 99) <= 7 ? 'var(--rose)' : 'var(--amber)'};">${r.estDaysLeft !== null ? `хватит ~${r.estDaysLeft} дн.` : 'мало запаса'}</strong>`
-                        }
-                      </div>
-                      <div class="text-11 text-muted">Ориентир цены: <strong>${fmtNum(r.suggestedPrice)} ₸</strong>${r.priceReason ? ' (' + esc(r.priceReason) + ')' : ''}</div>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-15 shrink-0">
-                    <button type="button" data-action="stat-to-buy" data-key="${esc(r.key)}" class="btn btn-xs btn-brand">+ В план</button>
-                    <button type="button" data-action="stat-order" data-key="${esc(r.key)}" class="btn btn-xs btn-sky">Заказать</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          ` : `<div class="text-xs text-muted">Сейчас срочных закупок впрок не требуется — по текущему темпу расхода (от 3 дней учёта) всех ходовых позиций хватает дольше чем на ${an.leadDays} дн.</div>`}
         </div>
 
         <div class="card">
@@ -2072,6 +2782,18 @@
         </div>
       </div>
     `;
+
+    // Auto-scroll period chart so current (rightmost) or selected period is immediately visible on mobile
+    const chartScroll = listEl.querySelector('.period-chart-scroll');
+    if (chartScroll) {
+      const actCol = chartScroll.querySelector('.period-bar-col.active');
+      if (actCol && selBucket && !selBucket.isCurrent) {
+        const targetLeft = actCol.offsetLeft - (chartScroll.clientWidth / 2) + (actCol.offsetWidth / 2);
+        chartScroll.scrollLeft = Math.max(0, targetLeft);
+      } else {
+        chartScroll.scrollLeft = chartScroll.scrollWidth;
+      }
+    }
   }
 
   function renderStock() {
@@ -2345,7 +3067,17 @@
     const allHwDeficits = getHwDeficits();
     const deficits = allDeficits.filter(g => !dismissedSet.has(g.key));
     const hwDeficits = allHwDeficits.filter(h => !dismissedSet.has('hw:' + h.id));
-    const hiddenCount = (allDeficits.length - deficits.length) + (allHwDeficits.length - hwDeficits.length);
+
+    const an = computeConsumptionAnalytics();
+    const recByKey = new Map(an.recommendations.map(r => [r.key, r]));
+    const inBuyKeys = new Set(state.toBuy.filter(b => b.kind !== 'hardware').map(b => normKey(b.mat, b.finish, b.color)));
+    const allDeficitKeys = new Set(allDeficits.map(g => g.key));
+
+    // Exclude items already in manual cart or in red deficit block (no duplicates)
+    const eligibleForecasts = an.recommendations.filter(r => !inBuyKeys.has(r.key) && !allDeficitKeys.has(r.key));
+    const forecastRecs = eligibleForecasts.filter(r => !dismissedSet.has('fc:' + r.key) && !dismissedSet.has(r.key));
+    const hiddenForecastCount = eligibleForecasts.length - forecastRecs.length;
+    const hiddenCount = (allDeficits.length - deficits.length) + (allHwDeficits.length - hwDeficits.length) + hiddenForecastCount;
 
     const autoBlock = document.getElementById('autoDeficitBlock');
     const autoList = document.getElementById('autoDeficitList');
@@ -2360,6 +3092,7 @@
 
     const filDefHtml = deficits.map(g => {
       const s = g.rep;
+      const fc = recByKey.get(g.key);
       let statusLine = '';
       if (g.totalAvail < 0) {
         statusLine = `Нехватка ${fmtNum(Math.abs(g.totalAvail))} г под резерв (ост. ${fmtNum(g.totalNet)} г, рез. ${fmtNum(g.totalRes)} г)`;
@@ -2368,17 +3101,28 @@
       } else {
         statusLine = `Остаток ${fmtNum(g.totalNet)} г · порог ${fmtNum(g.minNeed)} г`;
       }
+      let forecastHint = '';
+      if (fc) {
+        const qtyTag = fc.recommendedQty > 1 ? ` · рек. ×${fc.recommendedQty} шт.` : '';
+        if (fc.lowDataFallback) {
+          forecastHint = `Расход ${fmtNum(fc.totalConsumed)} г · ходовой${qtyTag}`;
+        } else if (fc.gramsPerWeek > 0) {
+          forecastHint = `~${fmtNum(fc.gramsPerWeek)} г/нед${fc.rateWindowDays ? ` (${fc.rateWindowDays} дн.)` : ''}${fc.estDaysLeft !== null ? ` · хватит ~${fc.estDaysLeft} дн.` : ''}${qtyTag}`;
+        }
+      }
+      const orderQtyLabel = fc && fc.recommendedQty > 1 ? `Заказал ×${fc.recommendedQty}` : 'Заказал';
       return `
-        <div class="card card-deficit" style="flex-direction:row; align-items:center;">
+        <div class="card card-deficit deficit-card-layout">
           <div class="flex items-center gap-2 min-w-0 flex-1">
             <div class="swatch-box ${isTransparent(s) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(s.hex)};"></div>
             <div class="min-w-0">
               <div class="text-sm font-bold truncate">${esc(s.color)} (${esc(s.mat)} ${esc(s.finish)})</div>
               <div class="text-xs" style="color:var(--rose);">${statusLine}</div>
+              ${forecastHint ? `<div class="text-11 text-muted" style="margin-top:2px;">${esc(forecastHint)}</div>` : ''}
             </div>
           </div>
           <div class="deficit-card-actions">
-            <button type="button" data-action="order-from-stock" data-id="${esc(s.id)}" class="btn btn-sm btn-rose shrink-0">Заказал</button>
+            <button type="button" data-action="order-from-stock" data-id="${esc(s.id)}" class="btn btn-sm btn-rose shrink-0">${orderQtyLabel}</button>
             <button type="button" data-action="dismiss-deficit" data-key="${esc(g.key)}" class="btn btn-sm btn-outline" title="Закрыть уведомление" style="min-width:34px; padding:0;">✕</button>
           </div>
         </div>
@@ -2386,7 +3130,7 @@
     }).join('');
 
     const hwDefHtml = hwDeficits.map(h => `
-      <div class="card card-deficit" style="flex-direction:row; align-items:center;">
+      <div class="card card-deficit deficit-card-layout">
         <div class="flex items-center gap-2 min-w-0 flex-1">
           <div class="hw-icon-box" aria-hidden="true">🔩</div>
           <div class="min-w-0">
@@ -2406,40 +3150,52 @@
 
     autoList.innerHTML = filDefHtml + hwDefHtml;
 
-    // Forecast recommendations based on consumption stats
-    const an = computeConsumptionAnalytics();
-    const inBuyKeys = new Set(state.toBuy.filter(b => b.kind !== 'hardware').map(b => normKey(b.mat, b.finish, b.color)));
-    const forecastRecs = an.recommendations.filter(r => !inBuyKeys.has(r.key));
+    // Forecast recommendations based on consumption stats (unified in Buy tab)
     const forecastBlock = document.getElementById('buyForecastBlock');
     const forecastList = document.getElementById('buyForecastList');
+    const forecastSub = document.getElementById('buyForecastSub');
     if (forecastBlock && forecastList) {
+      if (forecastSub) {
+        forecastSub.textContent = `Доставка Pinduoduo · прогноз ≤ ${an.leadDays} дн. (база от 3 дн.)`;
+      }
       document.querySelectorAll('#buyForecastBlock .lead-days-btn').forEach(b => {
         b.classList.toggle('active', Number(b.dataset.leadDays) === an.leadDays);
       });
       forecastBlock.classList.toggle('hidden', forecastRecs.length === 0);
-      forecastList.innerHTML = forecastRecs.map(r => `
-        <div class="card" style="border-color:rgba(245,158,11,0.40);">
-          <div class="flex items-center justify-between gap-2" style="flex-wrap:wrap;">
-            <div class="flex items-center gap-2 min-w-0 flex-1">
-              <div class="swatch-box ${isTransparent(r) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(r.hex)};"></div>
-              <div class="min-w-0">
-                <div class="text-sm font-bold truncate">${esc(r.color)} (${esc(r.mat)} ${esc(r.finish)})</div>
-                <div class="text-11 text-muted">
-                  ${r.lowDataFallback
-                    ? `Расход ${fmtNum(r.totalConsumed)} г (стаж ${r.totalDays} дн.) · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:var(--amber);">ходовой — стоит пополнить</strong>`
-                    : `~${fmtNum(r.gramsPerWeek)} г/нед · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:var(--amber);">${r.estDaysLeft !== null ? `хватит ~${r.estDaysLeft} дн.` : 'запас на исходе'}</strong>`
-                  }
+      forecastList.innerHTML = forecastRecs.map(r => {
+        const isUrgent = r.estDaysLeft !== null && r.estDaysLeft <= 7;
+        const recQty = Math.max(1, Number(r.recommendedQty) || 1);
+        const totalEstPrice = (Number(r.suggestedPrice) || 0) * recQty;
+        return `
+          <div class="card ${isUrgent ? 'forecast-urgent' : 'forecast-warn'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0 flex-1">
+                <div class="swatch-box ${isTransparent(r) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(r.hex)};"></div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-15">
+                    <span class="text-sm font-bold truncate">${esc(r.color)} (${esc(r.mat)} ${esc(r.finish)})</span>
+                    ${recQty > 1 ? `<span class="qty-rec-pill" title="Рекомендуемое количество на ${an.leadDays} дн.">×${recQty} шт.</span>` : ''}
+                  </div>
+                  <div class="text-11 text-muted">
+                    ${r.lowDataFallback
+                      ? `Расход ${fmtNum(r.totalConsumed)} г (стаж ${r.totalDays} дн.) · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:var(--amber);">ходовой — стоит пополнить</strong>`
+                      : `~${fmtNum(r.gramsPerWeek)} г/нед${r.rateWindowDays ? ` (${r.rateWindowDays} дн.)` : ''} · Ост. ${fmtNum(r.currentNet)} г${r.transitGrams > 0 ? ` (+${fmtNum(r.transitGrams)} г в пути)` : ''} · <strong style="color:${isUrgent ? 'var(--rose)' : 'var(--amber)'};">${r.estDaysLeft !== null ? `хватит ~${r.estDaysLeft} дн.` : 'запас на исходе'}</strong>`
+                    }
+                  </div>
+                  <div class="text-11 text-muted">
+                    Ориентир: <strong>${recQty > 1 ? `${recQty} шт. × ${fmtNum(r.suggestedPrice)} = ${fmtNum(totalEstPrice)} ₸` : `${fmtNum(r.suggestedPrice)} ₸`}</strong>${r.priceReason ? ' (' + esc(r.priceReason) + ')' : ''}
+                  </div>
                 </div>
-                <div class="text-11 text-muted">Цена: <strong>${fmtNum(r.suggestedPrice)} ₸</strong>${r.priceReason ? ' (' + esc(r.priceReason) + ')' : ''}</div>
               </div>
+              <button type="button" data-action="dismiss-forecast" data-key="${esc(r.key)}" class="btn btn-xs btn-outline shrink-0" title="Скрыть рекомендацию" style="min-width:32px; padding:0;">✕</button>
             </div>
-            <div class="flex items-center gap-15 shrink-0">
-              <button type="button" data-action="stat-to-buy" data-key="${esc(r.key)}" class="btn btn-xs btn-brand">+ В план</button>
-              <button type="button" data-action="stat-order" data-key="${esc(r.key)}" class="btn btn-xs btn-sky">Заказать</button>
+            <div class="flex items-center gap-15">
+              <button type="button" data-action="stat-to-buy" data-key="${esc(r.key)}" class="btn btn-xs btn-brand flex-1">+ В план${recQty > 1 ? ` (×${recQty})` : ''}</button>
+              <button type="button" data-action="stat-order" data-key="${esc(r.key)}" class="btn btn-xs btn-sky flex-1">Заказать${recQty > 1 ? ` ×${recQty}` : ''}</button>
             </div>
           </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     // Platform filter chips
@@ -2867,6 +3623,7 @@
         pushUndoSnapshot();
         s.net = Math.max(0, s.net - g);
         recordSpoolConsumption(s, actual);
+        recordDailyFilamentUsage(s, actual, { costOverride: cost });
         let resNote = '';
         if (s.reserved > 0) {
           const dec = Math.min(s.reserved, actual);
@@ -2942,6 +3699,7 @@
       pushUndoSnapshot();
       s.net = Math.max(0, s.net - g);
       recordSpoolConsumption(s, actual);
+      recordDailyFilamentUsage(s, actual, { costOverride: cost });
       let resNote = '';
       if (useRes && s.reserved > 0) {
         const dec = Math.min(s.reserved, actual);
@@ -3020,9 +3778,15 @@
       s.net = net;
       if (deltaConsumed > 0) {
         recordSpoolConsumption(s, deltaConsumed, { incrementPrints: true });
+        recordDailyFilamentUsage(s, deltaConsumed);
       } else {
         s.lastUsed = todayIso();
         if (net > prevNet) {
+          const reverted = recordDailyFilamentUsage(s, -(net - prevNet));
+          if (reverted > 0) {
+            const minImplied = Math.max(0, (Number(s.initial) || 1000) - net);
+            s.totalConsumed = Math.max(minImplied, (Number(s.totalConsumed) || 0) - reverted);
+          }
           clearDismissedDeficit(normKey(s.mat, s.finish, s.color));
         }
       }
@@ -3069,6 +3833,12 @@
             <label class="field-label" for="archReview">Отзыв по печати (намотка, сушка, адгезия)</label>
             <textarea id="archReview" class="textarea" placeholder="Например: ровная намотка, отлично печатается, брать ещё">${esc(editArchiveItem?.review || '')}</textarea>
           </div>
+          ${(!isEdit && (Number(s.net) || 0) > 0) ? `
+            <label class="check-row">
+              <input id="archDeductRem" type="checkbox" checked />
+              <span>Списать остаток <strong>${fmtNum(s.net)} г</strong> в расход (чтобы графики и Google Таблица сходились)</span>
+            </label>
+          ` : ''}
           ${!isEdit ? `<div class="text-11 text-muted">Катушка уберётся со склада и сохранится в разделе «Склад → Архив» и на листе «Архив» в Google Таблице.</div>` : ''}
         </form>
       `,
@@ -3106,7 +3876,25 @@
 
       const initial = Math.max(100, Number(s.initial) || 1000);
       const price = Math.max(0, Number(s.price) || 0);
+      const remGrams = Math.max(0, Math.round(Number(s.net) || 0));
+      const deductRemEl = document.getElementById('archDeductRem');
+      const deductRem = remGrams > 0 && Boolean(deductRemEl && deductRemEl.checked);
       const spStat = getSpoolStats(s);
+      let finalConsumed = spStat.consumed;
+      if (deductRem) {
+        const remCost = remGrams * spoolCostPerGram(s);
+        recordDailyFilamentUsage(s, remGrams, { costOverride: remCost });
+        logAction('deduct', `${s.id} ${s.color}: остаток при архивации −${remGrams} г`, {
+          grams: remGrams,
+          cost: remCost,
+          mat: s.mat
+        });
+        finalConsumed = spStat.consumed + remGrams;
+      }
+      const finalAvgPerDay = spStat.daysActive >= 3 && finalConsumed > 0
+        ? Number((finalConsumed / spStat.daysActive).toFixed(1))
+        : spStat.gramsPerDay;
+      const finalAvgPerPrint = spStat.prints > 0 ? Math.round(finalConsumed / spStat.prints) : spStat.avgPrint;
       state.archive.unshift({
         id: 'A-' + Date.now(),
         origId: s.id,
@@ -3124,16 +3912,16 @@
         rating: selectedRating,
         review,
         archivedAt: todayIso(),
-        totalConsumed: spStat.consumed || initial,
+        totalConsumed: finalConsumed,
         printCount: spStat.prints,
         daysUsed: spStat.daysActive,
-        avgPerDay: spStat.gramsPerDay,
-        avgPerPrint: spStat.avgPrint,
+        avgPerDay: finalAvgPerDay,
+        avgPerPrint: finalAvgPerPrint,
         firstUsed: spStat.startIso,
-        lastUsed: s.lastUsed || todayIso()
+        lastUsed: deductRem ? todayIso() : (s.lastUsed || todayIso())
       });
       state.spools = state.spools.filter(x => x.id !== s.id);
-      logAction('archive', `В архив: ${s.id} ${s.brand} ${s.color} (${selectedRating}★)`);
+      logAction('archive', `В архив: ${s.id} ${s.brand} ${s.color} (${selectedRating}★${deductRem ? `, списано ${remGrams} г` : ''})`);
       saveState();
       closeModal();
       renderActiveView();
@@ -3306,6 +4094,7 @@
         kFactor: document.getElementById('sfK').value.trim(),
         note: document.getElementById('sfNote').value.trim()
       };
+      pushUndoSnapshot();
       if (s) {
         if (s.id !== newId) {
           state.calc.filaments.forEach(f => { if (f.spoolId === s.id) f.spoolId = newId; });
@@ -3313,6 +4102,14 @@
             (p.filaments || []).forEach(f => { if (f.spoolId === s.id) f.spoolId = newId; });
           });
         }
+        const prevSpoolRef = {
+          mat: s.mat,
+          finish: s.finish,
+          color: s.color,
+          hex: s.hex,
+          initial: s.initial,
+          price: s.price
+        };
         const prevNet = Number(s.net) || 0;
         const prevImplied = Math.max(0, (Number(s.initial) || 1000) - prevNet);
         const deltaConsumed = Math.max(0, prevNet - obj.net);
@@ -3321,19 +4118,36 @@
           s.totalConsumed = Math.max(Number(s.totalConsumed) || 0, prevImplied) + deltaConsumed;
           if (!s.firstUsed) s.firstUsed = s.createdAt || todayIso();
           s.lastUsed = todayIso();
+          const editCost = deltaConsumed * spoolCostPerGram(s);
+          recordDailyFilamentUsage(s, deltaConsumed, { costOverride: editCost });
+          logAction('edit', `${obj.id} ${obj.color}: правка −${deltaConsumed} г (ост. ${obj.net} г)`, {
+            grams: deltaConsumed,
+            cost: editCost,
+            mat: obj.mat
+          });
         } else if (obj.net > prevNet) {
+          const reverted = recordDailyFilamentUsage(prevSpoolRef, -(obj.net - prevNet));
+          if (reverted > 0) {
+            const minImplied = Math.max(0, (Number(s.initial) || 1000) - obj.net);
+            s.totalConsumed = Math.max(minImplied, (Number(s.totalConsumed) || 0) - reverted);
+          }
           clearDismissedDeficit(normKey(obj.mat, obj.finish, obj.color));
+          logAction('edit', `Изменена ${obj.id} (${obj.color}, ост. ${obj.net} г)`);
+        } else {
+          logAction('edit', `Изменена ${obj.id} (${obj.color})`);
         }
-        logAction('edit', `Изменена ${obj.id} (${obj.color})`);
       } else {
         state.spools.unshift(obj);
+        if (obj.net > 0) {
+          recordDailyFilamentRestock(obj.mat, obj.net, obj.net * spoolCostPerGram(obj));
+        }
         clearDismissedDeficit(normKey(obj.mat, obj.finish, obj.color));
         logAction('add', `Добавлена ${obj.id} (${obj.mat} ${obj.color}, ${obj.net} г)`);
       }
       saveState();
       closeModal();
       renderActiveView();
-      showToast(s ? 'Изменения сохранены' : `Катушка ${obj.id} добавлена`);
+      showToast(s ? 'Изменения сохранены' : `Катушка ${obj.id} добавлена`, true);
     });
   }
 
@@ -3474,6 +4288,7 @@
       if (isHw) {
         const hwName = document.getElementById('bfHwName').value.trim();
         if (!hwName) { showToast('Укажите название фурнитуры'); return; }
+        pushUndoSnapshot();
         state.toBuy.unshift({
           id: 'B-' + Date.now(),
           kind: 'hardware',
@@ -3494,6 +4309,7 @@
       } else {
         const color = document.getElementById('bfColor').value.trim();
         if (!color) { showToast('Укажите цвет пластика'); return; }
+        pushUndoSnapshot();
         state.toBuy.unshift({
           id: 'B-' + Date.now(),
           kind: 'filament',
@@ -3515,7 +4331,7 @@
       saveState();
       closeModal();
       renderActiveView();
-      showToast('Добавлено в список закупки');
+      showToast('Добавлено в список закупки', true);
     });
   }
 
@@ -3597,22 +4413,42 @@
         platform: document.getElementById('hfPlatform').value.trim() || 'Pinduoduo',
         note: document.getElementById('hfNote').value.trim()
       };
+      pushUndoSnapshot();
       if (h) {
+        const prevQty = Number(h.qty) || 0;
+        const deltaQty = obj.qty - prevQty;
         if (h.id !== newId) {
           state.calc.hardware.forEach(row => { if (row.hwId === h.id) row.hwId = newId; });
           state.presets.forEach(p => { (p.hardware || []).forEach(row => { if (row.hwId === h.id) row.hwId = newId; }); });
           state.transit.forEach(t => { if (t.kind === 'hardware' && t.hwId === h.id) t.hwId = newId; });
         }
         Object.assign(h, obj);
-        logAction('edit', `Изменена фурнитура ${obj.id} (${obj.name})`);
+        if (deltaQty < 0) {
+          const usedQty = Math.abs(deltaQty);
+          const usedCost = usedQty * (Number(obj.price) || 0);
+          recordDailyHardwareUsage(usedQty, usedCost);
+          logAction('edit', `Фурнитура ${obj.id} (${obj.name}): правка −${usedQty} шт. (ост. ${obj.qty} шт.)`, {
+            cost: usedCost,
+            mat: 'Фурнитура',
+            hwQty: usedQty
+          });
+        } else if (deltaQty > 0) {
+          recordDailyHardwareRestock(deltaQty * (Number(obj.price) || 0));
+          clearDismissedDeficit('hw:' + obj.id);
+          logAction('edit', `Фурнитура ${obj.id} (${obj.name}): +${deltaQty} шт. (ост. ${obj.qty} шт.)`);
+        } else {
+          logAction('edit', `Изменена фурнитура ${obj.id} (${obj.name})`);
+        }
       } else {
         state.hardware.unshift(obj);
+        if (obj.qty > 0 && obj.price > 0) recordDailyHardwareRestock(obj.qty * obj.price);
+        clearDismissedDeficit('hw:' + obj.id);
         logAction('add', `Добавлена фурнитура ${obj.id} (${obj.name}, ${obj.qty} шт.)`);
       }
       saveState();
       closeModal();
       renderActiveView();
-      showToast(h ? 'Фурнитура обновлена' : 'Фурнитура добавлена');
+      showToast(h ? 'Фурнитура обновлена' : 'Фурнитура добавлена', true);
     });
   }
 
@@ -3648,6 +4484,7 @@
       const add = Math.max(1, Math.round(Number(document.getElementById('hrAddQty').value) || 0));
       pushUndoSnapshot();
       h.qty += add;
+      recordDailyHardwareRestock(add * (Number(h.price) || 0));
       clearDismissedDeficit('hw:' + h.id);
       logAction('receive', `Фурнитура ${h.name}: +${add} шт. (стало ${h.qty} шт.)`);
       saveState();
@@ -3832,6 +4669,7 @@
           note: document.getElementById('tfNote').value.trim()
         };
       }
+      pushUndoSnapshot();
       if (existing) {
         Object.assign(existing, payload);
       } else {
@@ -3842,7 +4680,7 @@
       closeModal();
       activeTab = 'transit';
       renderActiveView();
-      showToast(existing ? 'Заказ обновлён' : 'Заказ добавлен в «В пути»');
+      showToast(existing ? 'Заказ обновлён' : 'Заказ добавлен в «В пути»', true);
     });
   }
 
@@ -3895,6 +4733,7 @@
         } else {
           t.qty -= recQty;
         }
+        recordDailyHardwareRestock(recQty * (Number(t.price) || 0));
         logAction('receive', `Принята фурнитура ${t.name}: +${recQty} шт.`);
         saveState();
         closeModal();
@@ -3983,6 +4822,7 @@
       } else {
         t.qty -= recQty;
       }
+      recordDailyFilamentRestock(t.mat, recQty * net, recQty * (Number(t.price) || 0));
       clearDismissedDeficit(normKey(t.mat, t.finish, t.color));
       logAction('receive', `Принято ${recQty} шт. ${t.mat} ${t.color} (${net} г)`);
       saveState();
@@ -4009,7 +4849,7 @@
     const byMat = new Map();
     state.history.forEach(h => {
       const matchMonth = activeMonth === 'ALL' ? true : (h.month === activeMonth);
-      if (!matchMonth || (h.type !== 'deduct' && h.type !== 'calc' && h.type !== 'weigh')) return;
+      if (!matchMonth || (h.type !== 'deduct' && h.type !== 'calc' && h.type !== 'weigh' && !(h.type === 'edit' && (h.grams > 0 || h.hwQty > 0)))) return;
       if (h.mat === 'Фурнитура' || h.hwQty > 0) {
         monthHwQty += h.hwQty || 0;
         monthHwCost += h.cost || 0;
@@ -4103,7 +4943,7 @@
             <span class="text-11 text-muted">${cloudCfg.lastSyncText ? 'Синхр. ' + esc(cloudCfg.lastSyncText) : 'Готово'}</span>
           </div>
           <div class="text-11 text-muted">
-            Профиль: <strong>${esc(currentUser || "Altinbek")}</strong>. База и читаемые листы (Склад, Фурнитура, В пути, Докупить, Журнал, Архив) хранятся в вашей Google Таблице.
+            Профиль: <strong>${esc(currentUser || "Altinbek")}</strong>. База и читаемые листы (Склад, Фурнитура, В пути, Докупить, Журнал, Архив, Расход) хранятся в вашей Google Таблице.
           </div>
           <label class="check-row">
             <input id="cloudAutoChk" type="checkbox" ${cloudCfg.autoSync ? 'checked' : ''} />
@@ -4410,13 +5250,13 @@
     pushUndoSnapshot();
     state.dismissedDeficits = Array.from(new Set([...(state.dismissedDeficits || []), ...keys]));
     saveState();
-    renderBuy();
+    renderActiveView();
     showToast('Уведомления о дефиците скрыты', true);
   });
   document.getElementById('restoreDeficitsBtn').addEventListener('click', () => {
     state.dismissedDeficits = [];
     saveState();
-    renderBuy();
+    renderActiveView();
     showToast('Скрытые уведомления восстановлены');
   });
   document.querySelectorAll('.arch-mat-chip').forEach(btn => {
@@ -4571,6 +5411,7 @@
     const an = computeConsumptionAnalytics();
     const r = an.recommendations.find(x => x.key === key) || an.topGroups.find(x => x.key === key);
     if (!r) return;
+    const recQty = Math.max(1, Number(r.recommendedQty) || 1);
     if (action === 'stat-to-buy') {
       pushUndoSnapshot();
       state.toBuy.unshift({
@@ -4584,14 +5425,14 @@
         hex: safeHex(r.hex),
         brand: r.brand || 'Склад',
         cnQuery: '',
-        qty: 1,
+        qty: recQty,
         price: r.suggestedPrice || 2200,
         note: r.estDaysLeft !== null ? `Впрок (~${r.gramsPerWeek} г/нед, хватит на ${r.estDaysLeft} дн.)` : 'Впрок по расходу'
       });
-      logAction('buy', `В план впрок: ${r.mat} ${r.color} (${fmtNum(r.suggestedPrice)} ₸)`);
+      logAction('buy', `В план впрок: ${r.mat} ${r.color} ×${recQty} (${fmtNum((r.suggestedPrice || 0) * recQty)} ₸)`);
       saveState();
       renderActiveView();
-      showToast(`${r.color} добавлен в план закупок`, true);
+      showToast(`${r.color}${recQty > 1 ? ` ×${recQty} шт.` : ''} добавлен в план закупок`, true);
     } else if (action === 'stat-order') {
       openOrderToTransitModal({
         kind: 'filament',
@@ -4600,7 +5441,7 @@
         color: r.color,
         hex: r.hex,
         brand: r.brand || 'Lan Bo Da Yin',
-        qty: 1,
+        qty: recQty,
         gramsPerRoll: 1000,
         price: r.suggestedPrice || 2200,
         platform: 'Pinduoduo',
@@ -4610,6 +5451,26 @@
   }
 
   document.getElementById('stockList').addEventListener('click', e => {
+    const pModeBtn = e.target.closest('button[data-stat-period-mode]');
+    if (pModeBtn) {
+      uiPrefs.statsPeriodMode = pModeBtn.dataset.statPeriodMode === 'month' ? 'month' : 'week';
+      statsSelectedPeriodKey = '';
+      saveUiPrefs();
+      renderStatisticsStock();
+      return;
+    }
+    const sMatBtn = e.target.closest('button[data-stat-mat]');
+    if (sMatBtn) {
+      statsMatFilter = sMatBtn.dataset.statMat || 'ALL';
+      renderStatisticsStock();
+      return;
+    }
+    const pBtn = e.target.closest('button[data-stat-period]');
+    if (pBtn) {
+      statsSelectedPeriodKey = pBtn.dataset.statPeriod || '';
+      renderStatisticsStock();
+      return;
+    }
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
     const { action, id } = btn.dataset;
@@ -4624,6 +5485,7 @@
       if (!actual) { showToast('Остаток уже 0 шт.'); return; }
       pushUndoSnapshot();
       h.qty = Math.max(0, h.qty - step);
+      recordDailyHardwareUsage(actual, actual * (Number(h.price) || 0));
       logAction('deduct', `Фурнитура ${h.name}: −${actual} шт. (ост. ${h.qty} шт.)`, { cost: actual * (Number(h.price) || 0), mat: 'Фурнитура', hwQty: actual });
       saveState();
       renderActiveView();
@@ -4680,7 +5542,13 @@
       if (b) openOrderToTransitModal(b, b.id);
     } else if (action === 'order-from-stock') {
       const s = state.spools.find(x => x.id === id);
-      if (s) openOrderToTransitModal({ kind: 'filament', mat: s.mat, finish: s.finish, color: s.color, hex: s.hex, brand: s.brand, qty: 1, price: s.price, platform: 'Pinduoduo', note: `Пополнение ${s.id}` }, null);
+      if (s) {
+        const an = computeConsumptionAnalytics();
+        const k = normKey(s.mat, s.finish, s.color);
+        const fc = an.recommendations.find(r => r.key === k);
+        const recQty = fc ? Math.max(1, Number(fc.recommendedQty) || 1) : 1;
+        openOrderToTransitModal({ kind: 'filament', mat: s.mat, finish: s.finish, color: s.color, hex: s.hex, brand: s.brand, qty: recQty, price: s.price, platform: 'Pinduoduo', note: `Пополнение ${s.id}` }, null);
+      }
     } else if (action === 'order-from-hw') {
       const h = state.hardware.find(x => x.id === id);
       if (h) openOrderToTransitModal({ kind: 'hardware', hwId: h.id, name: h.name, qty: Math.max(1, h.min * 2 - h.qty), price: h.price, platform: h.platform || 'Pinduoduo', note: `Пополнение ${h.id}` }, null);
@@ -4701,8 +5569,16 @@
       pushUndoSnapshot();
       state.dismissedDeficits = Array.from(new Set([...(state.dismissedDeficits || []), key]));
       saveState();
-      renderBuy();
+      renderActiveView();
       showToast('Уведомление скрыто', true);
+    } else if (action === 'dismiss-forecast') {
+      const key = btn.dataset.key;
+      if (!key) return;
+      pushUndoSnapshot();
+      state.dismissedDeficits = Array.from(new Set([...(state.dismissedDeficits || []), 'fc:' + key]));
+      saveState();
+      renderActiveView();
+      showToast('Рекомендация скрыта', true);
     } else if (action === 'stat-to-buy' || action === 'stat-order') {
       handleForecastAction(action, btn.dataset.key);
     }
@@ -5018,6 +5894,7 @@
         const cost = actual * spoolCostPerGram(sp);
         sp.net = Math.max(0, sp.net - need);
         recordSpoolConsumption(sp, actual);
+        if (actual > 0) recordDailyFilamentUsage(sp, actual, { costOverride: cost });
         if (sp.reserved > 0) sp.reserved = Math.max(0, sp.reserved - actual);
         actualGrams += actual;
         if (actual > 0) {
@@ -5033,6 +5910,7 @@
         h.qty = Math.max(0, h.qty - need);
         actualHw += actual;
         if (actual > 0) {
+          recordDailyHardwareUsage(actual, actual * (Number(h.price) || 0));
           logAction('deduct', `Партия «${state.calc.projectName || 'Проект'}» · 🔩 ${h.name}: −${actual} шт.`, { cost: actual * (Number(h.price) || 0), mat: 'Фурнитура', hwQty: actual });
         }
       });
