@@ -1,4 +1,4 @@
-/* FilamentOS v6.4 — 2-Second Transit View: Solid Color Tiles, Arrival Waves, Quick Modal, Search & Compact List */
+/* FilamentOS v6.5 — Brand on Transit Filament Tiles, Brand-First Compact List & Mate/Mat Finish Recognition */
 (() => {
   'use strict';
 
@@ -207,7 +207,7 @@
 
   function shortFinish(f) {
     const s = (f || '').toLowerCase();
-    if (s.includes('matte') || s.includes('мат')) return 'Mat';
+    if (s.includes('matte') || s.includes('мат') || /\bmate?\b/.test(s)) return 'Mat';
     if (s.includes('прозр')) return 'Прозр';
     if (s.includes('silk')) return 'Silk';
     if (s.includes('мрам')) return 'Мрам';
@@ -3608,7 +3608,8 @@
       const isTrans = isTransparent(t);
       const gpr = Number(t.gramsPerRoll) || 1000;
       const qtyText = gpr !== 1000 ? `×${qtyNum}·${gpr}г` : `×${qtyNum}`;
-      const titleHint = `${t.color} · ${matLabel} (${t.brand}) × ${qtyNum} шт. · ${fmtNum(qtyNum * gpr)} г · ${fmtNum(totalVal)} ₸ · ${formatEtaCountdown(t.eta) || 'без даты'}`;
+      const brandLabel = String(t.brand || '').trim();
+      const titleHint = `${t.color} · ${matLabel}${brandLabel ? ` (${brandLabel})` : ''} × ${qtyNum} шт. · ${fmtNum(qtyNum * gpr)} г · ${fmtNum(totalVal)} ₸ · ${formatEtaCountdown(t.eta) || 'без даты'}`;
 
       return `
         <button type="button" data-tr-open="${esc(t.id)}" class="spool-tile spool-tile-solid tr-tile ${wave.ring}" title="${esc(titleHint)}" aria-label="${esc(titleHint)}">
@@ -3618,7 +3619,10 @@
               <span class="tr-pill-eta ${wave.cls}">${esc(etaShort)}</span>
             </div>
             <div class="tr-tile-bottom">
-              <span class="tr-pill-name">${esc(t.color)}</span>
+              <span class="tr-pill-info">
+                <span class="tr-pill-color">${esc(t.color)}</span>
+                ${brandLabel ? `<span class="tr-pill-brand">${esc(brandLabel)}</span>` : ''}
+              </span>
               <span class="tr-pill-qty ${qtyNum > 1 ? 'is-multi' : ''}">${esc(qtyText)}</span>
             </div>
           </div>
@@ -3641,7 +3645,7 @@
         : `<span class="badge ${matBadgeClass(t.mat)}">${esc(t.mat)}</span>`;
       const subParts = isHw
         ? [t.platform || 'Pinduoduo', `${fmtNum(totalVal)} ₸`]
-        : [`${t.finish || 'Базовый'}`, t.brand || '', `${fmtNum(qtyNum * (Number(t.gramsPerRoll) || 1000))} г`, `${fmtNum(totalVal)} ₸`].filter(Boolean);
+        : [t.brand || '', `${t.finish || 'Базовый'}`, `${fmtNum(qtyNum * (Number(t.gramsPerRoll) || 1000))} г`, `${fmtNum(totalVal)} ₸`].filter(Boolean);
 
       return `
         <div class="tr-row ${wave.id === 'late' ? 'is-late' : (wave.id === 'soon' ? 'is-soon' : '')}">
