@@ -1,4 +1,4 @@
-/* FilamentOS v6.5 — Brand on Transit Filament Tiles, Brand-First Compact List & Mate/Mat Finish Recognition */
+/* FilamentOS v6.6 — Form Backdrop Protection (No Accidental Close), Drag-Select Guard, Double-Esc & New Order Draft Recovery */
 (() => {
   'use strict';
 
@@ -10,6 +10,7 @@
   const LEGACY_KEY = 'filament_os_state_v1';
   const CLOUD_CFG_KEY = 'filament_os_gsheets_cloud_v1';
   const UI_PREFS_KEY = 'filament_os_ui_prefs_v1';
+  const TRANSIT_DRAFT_KEY = 'filament_os_transit_draft_v1';
   const MAX_HISTORY = 200;
 
   const TARE_PRESETS = [
@@ -1181,6 +1182,7 @@
       : 'недавно';
     openModal({
       title: 'Конфликт синхронизации',
+      lockBackdrop: true,
       bodyHtml: `
         <p class="text-sm" style="margin:0;">
           В облаке обнаружены более свежие изменения с другого устройства (<strong>${esc(serverTime)}</strong>).
@@ -3841,8 +3843,50 @@
   }
 
   // --- Modals ---
-  function openModal({ title, bodyHtml, footHtml = '' }) {
+  let modalLockBackdrop = false;
+  let modalFormDirty = false;
+  let modalEscWarnTs = 0;
+  let modalPointerDownOnBackdrop = false;
+
+  function nudgeModal() {
+    const sheet = document.getElementById('modalContent');
+    if (!sheet) return;
+    sheet.classList.remove('modal-nudge');
+    void sheet.offsetWidth;
+    sheet.classList.add('modal-nudge');
+  }
+
+  function loadTransitDraft() {
+    try {
+      const raw = sessionStorage.getItem(TRANSIT_DRAFT_KEY);
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      return (d && typeof d === 'object') ? d : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveTransitDraft(draft) {
+    try {
+      sessionStorage.setItem(TRANSIT_DRAFT_KEY, JSON.stringify(draft));
+    } catch (e) {}
+  }
+
+  function clearTransitDraft() {
+    try {
+      sessionStorage.removeItem(TRANSIT_DRAFT_KEY);
+    } catch (e) {}
+  }
+
+  function openModal({ title, bodyHtml, footHtml = '', lockBackdrop = null }) {
     const content = document.getElementById('modalContent');
+    const hasForm = /<form\b/i.test(String(bodyHtml || ''));
+    modalLockBackdrop = lockBackdrop !== null ? Boolean(lockBackdrop) : hasForm;
+    modalFormDirty = false;
+    modalEscWarnTs = 0;
+    modalPointerDownOnBackdrop = false;
+    content.classList.remove('modal-nudge');
     content.innerHTML = `
       <div class="modal-handle"></div>
       <div class="modal-head">
@@ -3856,6 +3900,10 @@
   }
 
   function closeModal() {
+    modalLockBackdrop = false;
+    modalFormDirty = false;
+    modalEscWarnTs = 0;
+    modalPointerDownOnBackdrop = false;
     document.getElementById('modalOverlay').classList.add('hidden');
   }
 
@@ -4951,16 +4999,26 @@
 
   function openOrderToTransitModal(prefill = null, removeBuyId = null, editId = null) {
     const today = todayIso();
-    let kind = prefill?.kind === 'hardware' ? 'hardware' : 'filament';
     const isEdit = Boolean(editId);
+    const isNewBlank = !isEdit && !prefill && !removeBuyId;
+    const restoredDraft = isNewBlank ? loadTransitDraft() : null;
+    const initData = prefill || restoredDraft;
+    let kind = initData?.kind === 'hardware' ? 'hardware' : 'filament';
     const hwOptions = `<option value="">— Новая позиция —</option>` + state.hardware.map(h =>
-      `<option value="${esc(h.id)}" ${prefill?.hwId === h.id ? 'selected' : ''}>🔩 ${esc(h.name)} (ост. ${h.qty} шт.)</option>`
+      `<option value="${esc(h.id)}" ${initData?.hwId === h.id ? 'selected' : ''}>🔩 ${esc(h.name)} (ост. ${h.qty} шт.)</option>`
     ).join('');
 
     openModal({
       title: isEdit ? 'Редактировать заказ в пути' : 'Оформлен заказ → В пути',
+      lockBackdrop: true,
       bodyHtml: `
         <form id="transitForm" style="display:flex; flex-direction:column; gap:10px;">
+          ${restoredDraft ? `
+            <div id="tfDraftBanner" class="draft-banner">
+              <span>Восстановлен несохранённый черновик</span>
+              <button id="tfClearDraftBtn" type="button" class="btn btn-xs btn-outline" style="min-height:26px; padding:2px 8px; font-size:11px;">Очистить</button>
+            </div>
+          ` : ''}
           <div class="seg-group" style="width:100%;">
             <button type="button" id="tfKindFil" class="seg-btn flex-1 ${kind === 'filament' ? 'active' : ''}" style="justify-content:center;">Филамент</button>
             <button type="button" id="tfKindHw" class="seg-btn flex-1 ${kind === 'hardware' ? 'active' : ''}" style="justify-content:center;">🔩 Фурнитура</button>
@@ -4971,26 +5029,26 @@
               <div>
                 <label class="field-label" for="tfMat">Материал</label>
                 <select id="tfMat" class="select">
-                  ${['PETG', 'PLA', 'TPU', 'ABS', 'ASA', 'PA'].map(m => `<option ${prefill?.mat === m ? 'selected' : ''}>${m}</option>`).join('')}
+                  ${['PETG', 'PLA', 'TPU', 'ABS', 'ASA', 'PA'].map(m => `<option ${initData?.mat === m ? 'selected' : ''}>${m}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label class="field-label" for="tfFinish">Фактура</label>
-                <input id="tfFinish" type="text" value="${esc(prefill?.finish || 'Базовый')}" placeholder="Базовый / Matte" class="input" />
+                <input id="tfFinish" type="text" value="${esc(initData?.finish || 'Базовый')}" placeholder="Базовый / Matte" class="input" />
               </div>
               <div>
                 <label class="field-label" for="tfHex">Цвет (палитра)</label>
-                <input id="tfHex" type="color" value="${safeHex(prefill?.hex, '#38bdf8')}" class="input" style="padding:3px;" />
+                <input id="tfHex" type="color" value="${safeHex(initData?.hex, '#38bdf8')}" class="input" style="padding:3px;" />
               </div>
             </div>
             <div class="form-grid-2">
               <div>
                 <label class="field-label" for="tfColor">Название цвета</label>
-                <input id="tfColor" type="text" value="${esc(prefill?.color || '')}" placeholder="Например, Чёрный" class="input" />
+                <input id="tfColor" type="text" value="${esc(initData?.color || '')}" placeholder="Например, Чёрный" class="input" />
               </div>
               <div>
                 <label class="field-label" for="tfBrand">Бренд / Производитель</label>
-                <input id="tfBrand" type="text" value="${esc(prefill?.brand || 'Lan Bo Da Yin')}" placeholder="Бренд / Магазин" class="input" />
+                <input id="tfBrand" type="text" value="${esc(initData?.brand || 'Lan Bo Da Yin')}" placeholder="Бренд / Магазин" class="input" />
               </div>
             </div>
           </div>
@@ -5000,23 +5058,23 @@
               <label class="field-label" for="tfHwSelect">Привязать к складу фурнитуры</label>
               <select id="tfHwSelect" class="select">${hwOptions}</select>
             </div>
-            <input id="tfHwName" type="text" value="${esc(prefill?.name || '')}" placeholder="Название фурнитуры (например, LED-модуль MH001)" class="input" />
+            <input id="tfHwName" type="text" value="${esc(initData?.name || '')}" placeholder="Название фурнитуры (например, LED-модуль MH001)" class="input" />
           </div>
 
           <div id="tfNumGrid" class="${kind === 'hardware' ? 'form-grid-2' : 'form-grid-3'}">
-            <div><label class="field-label" for="tfQty">Шт.</label><input id="tfQty" type="number" inputmode="numeric" min="1" value="${prefill?.qty || (kind === 'hardware' ? 10 : 1)}" class="input" /></div>
-            <div id="tfGramsWrap" class="${kind === 'hardware' ? 'hidden' : ''}"><label class="field-label" for="tfGrams">Вес/шт (г)</label><input id="tfGrams" type="number" inputmode="numeric" min="100" value="${prefill?.gramsPerRoll || 1000}" class="input" /></div>
-            <div><label class="field-label" for="tfPrice">Цена/шт (₸)</label><input id="tfPrice" type="number" inputmode="numeric" min="0" value="${prefill?.price ?? suggestFilamentPrice(prefill?.mat || 'PETG', prefill?.finish || 'Базовый', prefill?.brand || 'Lan Bo Da Yin').price}" class="input" /><div id="tfPriceHint" class="price-hint-line hidden"></div></div>
+            <div><label class="field-label" for="tfQty">Шт.</label><input id="tfQty" type="number" inputmode="numeric" min="1" value="${initData?.qty || (kind === 'hardware' ? 10 : 1)}" class="input" /></div>
+            <div id="tfGramsWrap" class="${kind === 'hardware' ? 'hidden' : ''}"><label class="field-label" for="tfGrams">Вес/шт (г)</label><input id="tfGrams" type="number" inputmode="numeric" min="100" value="${initData?.gramsPerRoll || 1000}" class="input" /></div>
+            <div><label class="field-label" for="tfPrice">Цена/шт (₸)</label><input id="tfPrice" type="number" inputmode="numeric" min="0" value="${initData?.price ?? suggestFilamentPrice(initData?.mat || 'PETG', initData?.finish || 'Базовый', initData?.brand || 'Lan Bo Da Yin').price}" class="input" /><div id="tfPriceHint" class="price-hint-line hidden"></div></div>
           </div>
           <div class="form-grid-2">
-            <div><label class="field-label" for="tfPlatform">Площадка</label><input id="tfPlatform" type="text" value="${esc(prefill?.platform || 'Pinduoduo')}" placeholder="Pinduoduo / Ozon / Kaspi" class="input" /></div>
-            <div><label class="field-label" for="tfEta">Ожидаемая дата (ETA)</label><input id="tfEta" type="date" value="${esc(prefill?.eta || today)}" class="input" /></div>
+            <div><label class="field-label" for="tfPlatform">Площадка</label><input id="tfPlatform" type="text" value="${esc(initData?.platform || 'Pinduoduo')}" placeholder="Pinduoduo / Ozon / Kaspi" class="input" /></div>
+            <div><label class="field-label" for="tfEta">Ожидаемая дата (ETA)</label><input id="tfEta" type="date" value="${esc(initData?.eta || today)}" class="input" /></div>
           </div>
           <div>
             <label class="field-label" for="tfTrack">Трек-номер (для копирования в 1 тап)</label>
-            <input id="tfTrack" type="text" value="${esc(prefill?.track || '')}" placeholder="Например, YT88123456789" class="input" />
+            <input id="tfTrack" type="text" value="${esc(initData?.track || '')}" placeholder="Например, YT88123456789" class="input" />
           </div>
-          <input id="tfNote" type="text" value="${esc(prefill?.note || '')}" placeholder="Комментарий к доставке" class="input" />
+          <input id="tfNote" type="text" value="${esc(initData?.note || '')}" placeholder="Комментарий к доставке" class="input" />
         </form>
       `,
       footHtml: `
@@ -5024,6 +5082,50 @@
         <button type="submit" form="transitForm" class="btn btn-sky flex-1">${isEdit ? 'Сохранить' : 'Перевести в «В пути»'}</button>
       `
     });
+
+    let tfPriceManual = Boolean((prefill && prefill.price != null) || (restoredDraft && restoredDraft.priceManual));
+
+    const persistDraftIfNeeded = () => {
+      if (!isNewBlank) return;
+      const draft = {
+        kind,
+        mat: document.getElementById('tfMat').value,
+        finish: document.getElementById('tfFinish').value,
+        hex: document.getElementById('tfHex').value,
+        color: document.getElementById('tfColor').value,
+        brand: document.getElementById('tfBrand').value,
+        hwId: document.getElementById('tfHwSelect').value,
+        name: document.getElementById('tfHwName').value,
+        qty: document.getElementById('tfQty').value,
+        gramsPerRoll: document.getElementById('tfGrams').value,
+        price: document.getElementById('tfPrice').value,
+        priceManual: tfPriceManual,
+        platform: document.getElementById('tfPlatform').value,
+        eta: document.getElementById('tfEta').value,
+        track: document.getElementById('tfTrack').value,
+        note: document.getElementById('tfNote').value
+      };
+      const hasMeaningful = Boolean(
+        draft.color.trim() ||
+        draft.name.trim() ||
+        draft.track.trim() ||
+        draft.note.trim() ||
+        draft.kind === 'hardware' ||
+        draft.priceManual ||
+        (draft.eta && draft.eta !== today)
+      );
+      if (hasMeaningful) saveTransitDraft(draft);
+      else clearTransitDraft();
+    };
+
+    const clearDraftBtn = document.getElementById('tfClearDraftBtn');
+    if (clearDraftBtn) {
+      clearDraftBtn.addEventListener('click', () => {
+        clearTransitDraft();
+        openOrderToTransitModal(null, null, null);
+        showToast('Черновик очищен');
+      });
+    }
 
     function syncKindUI() {
       const isHw = kind === 'hardware';
@@ -5035,8 +5137,8 @@
       document.getElementById('tfNumGrid').className = isHw ? 'form-grid-2' : 'form-grid-3';
     }
 
-    document.getElementById('tfKindFil').addEventListener('click', () => { kind = 'filament'; syncKindUI(); });
-    document.getElementById('tfKindHw').addEventListener('click', () => { kind = 'hardware'; syncKindUI(); });
+    document.getElementById('tfKindFil').addEventListener('click', () => { kind = 'filament'; syncKindUI(); persistDraftIfNeeded(); });
+    document.getElementById('tfKindHw').addEventListener('click', () => { kind = 'hardware'; syncKindUI(); persistDraftIfNeeded(); });
 
     document.getElementById('tfHwSelect').addEventListener('change', e => {
       const picked = state.hardware.find(x => x.id === e.target.value);
@@ -5044,11 +5146,12 @@
         document.getElementById('tfHwName').value = picked.name;
         document.getElementById('tfPrice').value = picked.price;
         document.getElementById('tfPlatform').value = picked.platform || 'Pinduoduo';
+        tfPriceManual = true;
       }
+      persistDraftIfNeeded();
     });
 
     if (!isEdit) {
-      let tfPriceManual = Boolean(prefill && prefill.price != null);
       const tfPriceEl = document.getElementById('tfPrice');
       const tfHintEl = document.getElementById('tfPriceHint');
       const updateTfPrice = () => {
@@ -5074,7 +5177,13 @@
       if (!tfPriceManual) updateTfPrice();
     }
 
-    document.getElementById('transitForm').addEventListener('submit', e => {
+    const transitFormEl = document.getElementById('transitForm');
+    if (isNewBlank) {
+      transitFormEl.addEventListener('input', persistDraftIfNeeded);
+      transitFormEl.addEventListener('change', persistDraftIfNeeded);
+    }
+
+    transitFormEl.addEventListener('submit', e => {
       e.preventDefault();
       const isHw = kind === 'hardware';
       const existing = isEdit ? state.transit.find(x => x.id === editId) : null;
@@ -5130,6 +5239,7 @@
       } else {
         state.transit.unshift(payload);
         if (removeBuyId) state.toBuy = state.toBuy.filter(x => x.id !== removeBuyId);
+        clearTransitDraft();
       }
       saveState();
       closeModal();
@@ -5801,14 +5911,49 @@
     copyText(lines.join('\n').trim(), 'Список закупок скопирован');
   });
 
-  // Modal close delegation + Escape key
-  document.getElementById('modalOverlay').addEventListener('click', e => {
-    if (e.target.id === 'modalOverlay' || e.target.closest('[data-close-modal]')) {
+  // Modal close delegation + Backdrop protection for forms + Drag-select guard + Double-Esc
+  const modalOverlayEl = document.getElementById('modalOverlay');
+  const modalContentEl = document.getElementById('modalContent');
+  const markModalDirty = e => {
+    if (e.target && e.target.closest('form')) {
+      modalFormDirty = true;
+      modalEscWarnTs = 0;
+    }
+  };
+  modalContentEl.addEventListener('input', markModalDirty);
+  modalContentEl.addEventListener('change', markModalDirty);
+
+  modalOverlayEl.addEventListener('pointerdown', e => {
+    modalPointerDownOnBackdrop = (e.target.id === 'modalOverlay');
+  });
+  modalOverlayEl.addEventListener('click', e => {
+    const clickedBackdrop = (e.target.id === 'modalOverlay' && modalPointerDownOnBackdrop);
+    modalPointerDownOnBackdrop = false;
+    if (e.target.closest('[data-close-modal]')) {
       closeModal();
+      return;
+    }
+    if (clickedBackdrop) {
+      if (modalLockBackdrop) {
+        nudgeModal();
+      } else {
+        closeModal();
+      }
     }
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeModal();
+    if (e.key !== 'Escape') return;
+    if (modalOverlayEl.classList.contains('hidden')) return;
+    if (modalLockBackdrop && modalFormDirty) {
+      const now = Date.now();
+      if (now - modalEscWarnTs > 2500) {
+        modalEscWarnTs = now;
+        nudgeModal();
+        showToast('Форма не сохранена — нажмите Esc ещё раз для закрытия');
+        return;
+      }
+    }
+    closeModal();
   });
 
   // Undo button in Toast
