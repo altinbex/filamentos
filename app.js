@@ -1,4 +1,4 @@
-/* FilamentOS v6.6 — Form Backdrop Protection (No Accidental Close), Drag-Select Guard, Double-Esc & New Order Draft Recovery */
+/* FilamentOS v7.0 — Compact All-in-One: A1 mini & A2L Combo Hybrid Maintenance (Days+Hours), Repair History, Fast Weighing & Offline PWA */
 (() => {
   'use strict';
 
@@ -21,6 +21,65 @@
     { label: 'SUNLU / JAYO пластик (200 г)', grams: 200 },
     { label: 'Polymaker картон (140 г)', grams: 140 },
     { label: 'Без тары / Refill (0 г)', grams: 0 }
+  ];
+
+  const BAMBU_MAINT_TEMPLATES = {
+    'A1 mini': [
+      { title: 'Смазка направляющих X и Y (масло)', intervalDays: 14, intervalHours: 150, note: 'Очистить салфеткой и нанести смазочное масло' },
+      { title: 'Смазка винта оси Z (густая смазка)', intervalDays: 30, intervalHours: 300, note: 'Нанести тонкий слой густой смазки на ходовой винт Z' },
+      { title: 'Проверка резака филамента и силиконового носка', intervalDays: 30, intervalHours: 300, note: 'Проверить остроту лезвия и состояние носка' },
+      { title: 'Проверка трубок PTFE и натяжения ремней', intervalDays: 60, intervalHours: 500, note: 'Осмотреть изгибы PTFE и ремни X/Y' }
+    ],
+    'A2L Combo': [
+      { title: 'Смазка направляющих X и Y (масло)', intervalDays: 14, intervalHours: 150, note: 'Очистить рельсы X/Y салфеткой и нанести смазочное масло' },
+      { title: 'Смазка винтов оси Z (густая смазка)', intervalDays: 30, intervalHours: 300, note: 'Удалить старую смазку и нанести свежую густую смазку' },
+      { title: 'Проверка резака филамента, сопла и носка', intervalDays: 30, intervalHours: 300, note: 'Осмотреть лезвие резака, очиститель и силиконовый носок' },
+      { title: 'Проверка трубок PTFE, хаба и натяжения ремней', intervalDays: 60, intervalHours: 500, note: 'Осмотреть изгибы PTFE и автонатяжение ремней' }
+    ],
+    'A1': [
+      { title: 'Смазка направляющих X и Y (масло)', intervalDays: 14, intervalHours: 150, note: 'Очистить салфеткой и нанести смазочное масло Bambu/машинное' },
+      { title: 'Смазка винта оси Z (густая смазка)', intervalDays: 30, intervalHours: 300, note: 'Нанести тонкий слой густой смазки на ходовой винт Z' },
+      { title: 'Проверка резака филамента и силиконового носка', intervalDays: 30, intervalHours: 300, note: 'Убедиться в остроте лезвия и целостности носка хотэнда' },
+      { title: 'Проверка трубок PTFE и натяжения ремней', intervalDays: 60, intervalHours: 500, note: 'Осмотреть изгибы PTFE, проверить автонатяжение ремней' }
+    ],
+    'P1S': [
+      { title: 'Чистка карбоновых стержней X (спирт IPA, без смазки!)', intervalDays: 14, intervalHours: 150, note: 'Протереть безворсовой салфеткой с изопропиловым спиртом, НЕ смазывать!' },
+      { title: 'Чистка и смазка 3 винтов оси Z', intervalDays: 30, intervalHours: 300, note: 'Удалить старую смазку и нанести свежую густую смазку' },
+      { title: 'Проверка резака, сопла и очистителя (nozzle wiper)', intervalDays: 30, intervalHours: 300, note: 'Осмотреть ролик очистителя, резак и силиконовый носок' },
+      { title: 'Чистка вентиляторов, угольного фильтра и PTFE', intervalDays: 60, intervalHours: 500, note: 'Продуть кулеры, проверить состояние PTFE и натяжение ремней' }
+    ],
+    'P1P': [
+      { title: 'Чистка карбоновых стержней X (спирт IPA, без смазки!)', intervalDays: 14, intervalHours: 150, note: 'Протереть салфеткой со спиртом, не смазывать!' },
+      { title: 'Чистка и смазка 3 винтов оси Z', intervalDays: 30, intervalHours: 300, note: 'Очистить винты и нанести свежую густую смазку' },
+      { title: 'Проверка резака, сопла и очистителя (nozzle wiper)', intervalDays: 30, intervalHours: 300, note: 'Проверить ролик очистителя и лезвие резака' },
+      { title: 'Чистка вентиляторов и проверка PTFE', intervalDays: 60, intervalHours: 500, note: 'Продуть кулеры и осмотреть трубку PTFE' }
+    ],
+    'X1C': [
+      { title: 'Чистка карбоновых стержней X и лидара (IPA)', intervalDays: 14, intervalHours: 150, note: 'Стержни и линзу LiDAR протереть изопропиловым спиртом, без смазки!' },
+      { title: 'Чистка и смазка 3 винтов оси Z', intervalDays: 30, intervalHours: 300, note: 'Очистить и нанести свежую густую смазку' },
+      { title: 'Проверка резака, носка и очистителя сопла', intervalDays: 30, intervalHours: 300, note: 'Осмотреть резак, сопло и силиконовый носок' },
+      { title: 'Проверка фильтра, вентиляторов и трубок PTFE', intervalDays: 60, intervalHours: 500, note: 'Заменить угольный фильтр при необходимости, проверить PTFE' }
+    ],
+    'H2D': [
+      { title: 'Очистка и смазка направляющих осей X/Y', intervalDays: 21, intervalHours: 200, note: 'По регламенту Bambu Lab H2D' },
+      { title: 'Чистка и смазка винтов оси Z', intervalDays: 30, intervalHours: 300, note: 'Удалить пыль и обновить густую смазку' },
+      { title: 'Проверка резаков, носков и очистителей сопел', intervalDays: 30, intervalHours: 300, note: 'Проверить оба хотэнда и очиститель' },
+      { title: 'Проверка фильтрации, вентиляторов и PTFE', intervalDays: 60, intervalHours: 500, note: 'Осмотреть тракты подачи и фильтры' }
+    ],
+    'Другой': [
+      { title: 'Чистка и смазка направляющих и винтов', intervalDays: 30, intervalHours: 250, note: 'Проверить люфты и смазать оси' },
+      { title: 'Проверка сопла, ремней и PTFE', intervalDays: 60, intervalHours: 500, note: 'Осмотреть износ расходников' }
+    ]
+  };
+
+  const PART_QUICK_PRESETS = [
+    { name: 'Сопло 0.4 мм (закалённое)', compat: 'A1 mini / A2L Combo', price: 3500, min: 1 },
+    { name: 'Резак филамента (лезвие)', compat: 'Все Bambu', price: 450, min: 2 },
+    { name: 'Силиконовый носок хотэнда', compat: 'Все Bambu', price: 350, min: 2 },
+    { name: 'Трубка PTFE (4×2.5 мм)', compat: 'Все Bambu', price: 600, min: 2 },
+    { name: 'Очиститель сопла (Wiper)', compat: 'A1 mini / A2L Combo', price: 500, min: 2 },
+    { name: 'Пластина Textured PEI', compat: 'A1 mini / A2L Combo', price: 5500, min: 1 },
+    { name: 'Смазка осей / винтов Z', compat: 'Все Bambu', price: 900, min: 1 }
   ];
 
   const DEFAULT_STATE = {
@@ -95,7 +154,10 @@
     history: [],
     archive: [],
     dismissedDeficits: [],
-    usageByDay: {}
+    usageByDay: {},
+    parts: [],
+    printers: [],
+    maintenanceLogs: []
   };
 
   // --- Utilities ---
@@ -246,6 +308,59 @@
     return `H-${String(maxNum + 1).padStart(2, '0')}`;
   }
 
+  function normalizeItemKind(k) {
+    if (k === 'hardware') return 'hardware';
+    if (k === 'part') return 'part';
+    return 'filament';
+  }
+
+  function isNonFilamentKind(k) {
+    return k === 'hardware' || k === 'part';
+  }
+
+  function nextPartIdFromList(list) {
+    const maxNum = (list || []).reduce((mx, p) => {
+      const m = String(p.id || '').match(/\d+/);
+      const n = m ? parseInt(m[0], 10) : 0;
+      return Math.max(mx, Number.isFinite(n) ? n : 0);
+    }, 0);
+    return `P-${String(maxNum + 1).padStart(2, '0')}`;
+  }
+
+  function nextPartId() {
+    return nextPartIdFromList(state.parts);
+  }
+
+  function nextPrinterIdFromList(list) {
+    const maxNum = (list || []).reduce((mx, p) => {
+      const m = String(p.id || '').match(/\d+/);
+      const n = m ? parseInt(m[0], 10) : 0;
+      return Math.max(mx, Number.isFinite(n) ? n : 0);
+    }, 0);
+    return `PR-${String(maxNum + 1).padStart(2, '0')}`;
+  }
+
+  function nextPrinterId() {
+    return nextPrinterIdFromList(state.printers);
+  }
+
+  function buildDefaultMaintTasks(model, startFromToday = true, initialHours = 0) {
+    const tpl = BAMBU_MAINT_TEMPLATES[model] || BAMBU_MAINT_TEMPLATES['Другой'];
+    const baseDate = startFromToday ? todayIso() : '';
+    const baseHours = Math.max(0, Math.round(Number(initialHours) || 0));
+    const stamp = Date.now();
+    return tpl.map((item, idx) => ({
+      id: `MT-${stamp}-${idx}`,
+      title: item.title,
+      intervalDays: item.intervalDays,
+      intervalHours: Math.max(0, Number(item.intervalHours) || 0),
+      lastDone: baseDate,
+      lastDoneHours: baseHours,
+      partId: '',
+      note: item.note || ''
+    }));
+  }
+
   function nextHwId() {
     return nextHwIdFromList(state.hardware);
   }
@@ -329,13 +444,13 @@
       if ((Number(s.price) || 0) > 0) pool.push({ mat: s.mat, finish: s.finish, brand: s.brand, price: Number(s.price), src: 'Склад' });
     });
     (state.transit || []).forEach(t => {
-      if (t.kind !== 'hardware' && (Number(t.price) || 0) > 0) pool.push({ mat: t.mat, finish: t.finish, brand: t.brand, price: Number(t.price), src: 'В пути' });
+      if (!isNonFilamentKind(t.kind) && (Number(t.price) || 0) > 0) pool.push({ mat: t.mat, finish: t.finish, brand: t.brand, price: Number(t.price), src: 'В пути' });
     });
     (state.archive || []).forEach(a => {
       if ((Number(a.price) || 0) > 0) pool.push({ mat: a.mat, finish: a.finish, brand: a.brand, price: Number(a.price), src: 'Архив' });
     });
     (state.toBuy || []).forEach(b => {
-      if (b.kind !== 'hardware' && (Number(b.price) || 0) > 0) pool.push({ mat: b.mat, finish: b.finish, brand: b.brand, price: Number(b.price), src: 'Корзина' });
+      if (!isNonFilamentKind(b.kind) && (Number(b.price) || 0) > 0) pool.push({ mat: b.mat, finish: b.finish, brand: b.brand, price: Number(b.price), src: 'Корзина' });
     });
 
     if (!ignoreBrand) {
@@ -428,20 +543,25 @@
     });
 
     const transit = Array.isArray(raw.transit) ? raw.transit.filter(t => t && typeof t === 'object').map((t, idx) => {
-      const kind = t.kind === 'hardware' ? 'hardware' : 'filament';
+      const kind = normalizeItemKind(t.kind);
+      const isNonFil = isNonFilamentKind(kind);
+      const fallbackName = kind === 'part' ? 'Запчасть' : 'Фурнитура';
+      const fallbackHex = kind === 'part' ? '#14b8a6' : (kind === 'hardware' ? '#8b5cf6' : '#38bdf8');
       return {
         id: String(t.id || `T-${Date.now()}-${idx}`),
         kind,
         hwId: kind === 'hardware' ? String(t.hwId || '').trim() : '',
-        name: kind === 'hardware' ? String(t.name || t.color || 'Фурнитура').trim() : '',
+        partId: kind === 'part' ? String(t.partId || '').trim() : '',
+        compat: kind === 'part' ? String(t.compat || '').trim() : '',
+        name: isNonFil ? String(t.name || t.color || fallbackName).trim() : '',
         date: String(t.date || todayIso()),
-        mat: kind === 'hardware' ? 'HW' : String(t.mat || 'PETG'),
-        finish: kind === 'hardware' ? '' : String(t.finish || 'Базовый'),
-        color: kind === 'hardware' ? String(t.name || t.color || 'Фурнитура').trim() : String(t.color || 'Без названия'),
-        hex: safeHex(t.hex, kind === 'hardware' ? '#8b5cf6' : '#38bdf8'),
+        mat: kind === 'part' ? 'PART' : (kind === 'hardware' ? 'HW' : String(t.mat || 'PETG')),
+        finish: isNonFil ? '' : String(t.finish || 'Базовый'),
+        color: isNonFil ? String(t.name || t.color || fallbackName).trim() : String(t.color || 'Без названия'),
+        hex: safeHex(t.hex, fallbackHex),
         brand: String(t.brand || 'Pinduoduo'),
         qty: Math.max(1, Math.round(Number(t.qty) || 1)),
-        gramsPerRoll: kind === 'hardware' ? 0 : Math.max(100, Number(t.gramsPerRoll) || 1000),
+        gramsPerRoll: isNonFil ? 0 : Math.max(100, Number(t.gramsPerRoll) || 1000),
         price: Math.max(0, Number(t.price) || 0),
         platform: String(t.platform || 'Pinduoduo').trim() || 'Pinduoduo',
         track: String(t.track || '').trim(),
@@ -451,18 +571,23 @@
     }) : base.transit;
 
     const toBuy = Array.isArray(raw.toBuy) ? raw.toBuy.filter(b => b && typeof b === 'object').map((b, idx) => {
-      const kind = b.kind === 'hardware' ? 'hardware' : 'filament';
+      const kind = normalizeItemKind(b.kind);
+      const isNonFil = isNonFilamentKind(kind);
+      const fallbackName = kind === 'part' ? 'Запчасть' : 'Фурнитура';
+      const fallbackHex = kind === 'part' ? '#14b8a6' : (kind === 'hardware' ? '#8b5cf6' : '#94a3b8');
       return {
         id: String(b.id || `B-${Date.now()}-${idx}`),
         kind,
         hwId: kind === 'hardware' ? String(b.hwId || '').trim() : '',
-        name: kind === 'hardware' ? String(b.name || b.color || 'Фурнитура').trim() : '',
+        partId: kind === 'part' ? String(b.partId || '').trim() : '',
+        compat: kind === 'part' ? String(b.compat || '').trim() : '',
+        name: isNonFil ? String(b.name || b.color || fallbackName).trim() : '',
         priority: b.priority === 'high' ? 'high' : 'med',
         platform: String(b.platform || 'Pinduoduo').trim() || 'Pinduoduo',
-        mat: kind === 'hardware' ? 'HW' : String(b.mat || 'PLA'),
-        finish: kind === 'hardware' ? '' : String(b.finish || 'Базовый'),
-        color: kind === 'hardware' ? String(b.name || b.color || 'Фурнитура').trim() : String(b.color || 'Без названия'),
-        hex: safeHex(b.hex, kind === 'hardware' ? '#8b5cf6' : '#94a3b8'),
+        mat: kind === 'part' ? 'PART' : (kind === 'hardware' ? 'HW' : String(b.mat || 'PLA')),
+        finish: isNonFil ? '' : String(b.finish || 'Базовый'),
+        color: isNonFil ? String(b.name || b.color || fallbackName).trim() : String(b.color || 'Без названия'),
+        hex: safeHex(b.hex, fallbackHex),
         brand: String(b.brand || 'Pinduoduo'),
         cnQuery: String(b.cnQuery || ''),
         qty: Math.max(1, Math.round(Number(b.qty) || 1)),
@@ -601,9 +726,12 @@
         const c = Math.max(0, Math.round(Number(d.c) || 0));
         const hwC = Math.max(0, Math.round(Number(d.hwC) || 0));
         const hwQ = Math.max(0, Math.round(Number(d.hwQ) || 0));
+        const partC = Math.max(0, Math.round(Number(d.partC) || 0));
+        const partQ = Math.max(0, Math.round(Number(d.partQ) || 0));
         const inG = Math.max(0, Math.round(Number(d.inG) || 0));
         const inC = Math.max(0, Math.round(Number(d.inC) || 0));
         const inHwC = Math.max(0, Math.round(Number(d.inHwC) || 0));
+        const inPartC = Math.max(0, Math.round(Number(d.inPartC) || 0));
         const m = sanitizeNumMap(d.m);
         const mc = sanitizeNumMap(d.mc);
         const inM = sanitizeNumMap(d.inM);
@@ -625,8 +753,8 @@
             };
           });
         }
-        if (g > 0 || c > 0 || hwC > 0 || hwQ > 0 || inG > 0 || inC > 0 || inHwC > 0) {
-          usageByDay[dayKey] = { g, c, hwC, hwQ, inG, inC, inHwC, m, mc, inM, inMc, items };
+        if (g > 0 || c > 0 || hwC > 0 || hwQ > 0 || partC > 0 || partQ > 0 || inG > 0 || inC > 0 || inHwC > 0 || inPartC > 0) {
+          usageByDay[dayKey] = { g, c, hwC, hwQ, partC, partQ, inG, inC, inHwC, inPartC, m, mc, inM, inMc, items };
         }
       });
     } else if (history.length) {
@@ -694,8 +822,79 @@
       });
     }
 
+    // 7. Sanitize Printer Spare Parts (state.parts) — isolated from product hardware
+    const usedPartIds = new Set();
+    const parts = Array.isArray(raw.parts) ? raw.parts.filter(p => p && typeof p === 'object').map((p, idx) => {
+      let id = String(p.id || '').trim() || `P-${String(idx + 1).padStart(2, '0')}`;
+      while (usedPartIds.has(id)) {
+        id = nextPartIdFromList(Array.from(usedPartIds).map(x => ({ id: x })));
+      }
+      usedPartIds.add(id);
+      return {
+        id,
+        name: String(p.name || 'Запчасть').trim(),
+        compat: String(p.compat || 'Все Bambu').trim(),
+        qty: Math.max(0, Math.round(Number(p.qty) || 0)),
+        min: Math.max(0, Math.round(Number(p.min) || 0)),
+        price: Math.max(0, Number(p.price) || 0),
+        platform: String(p.platform || 'Pinduoduo').trim() || 'Pinduoduo',
+        note: String(p.note || '').trim()
+      };
+    }) : [];
+
+    // 8. Sanitize Bambu Lab Printer Fleet & Maintenance Schedule (state.printers)
+    const usedPrIds = new Set();
+    const printers = Array.isArray(raw.printers) ? raw.printers.filter(pr => pr && typeof pr === 'object').map((pr, idx) => {
+      let id = String(pr.id || '').trim() || `PR-${String(idx + 1).padStart(2, '0')}`;
+      while (usedPrIds.has(id)) {
+        id = nextPrinterIdFromList(Array.from(usedPrIds).map(x => ({ id: x })));
+      }
+      usedPrIds.add(id);
+      const status = (pr.status === 'maintenance' || pr.status === 'idle') ? pr.status : 'active';
+      const prHours = Math.max(0, Math.round(Number(pr.hours) || 0));
+      const tasks = Array.isArray(pr.tasks) ? pr.tasks.filter(tk => tk && typeof tk === 'object').map((tk, tIdx) => ({
+        id: String(tk.id || `MT-${idx}-${tIdx}`),
+        title: String(tk.title || 'Обслуживание').trim(),
+        intervalDays: Math.max(1, Math.min(365, Math.round(Number(tk.intervalDays) || 30))),
+        intervalHours: Math.max(0, Math.min(10000, Math.round(Number(tk.intervalHours) || 0))),
+        lastDone: String(tk.lastDone || '').trim(),
+        lastDoneHours: (tk.lastDoneHours !== undefined && tk.lastDoneHours !== null && tk.lastDoneHours !== '' && Number.isFinite(Number(tk.lastDoneHours)))
+          ? Math.max(0, Math.round(Number(tk.lastDoneHours)))
+          : prHours,
+        partId: String(tk.partId || '').trim(),
+        note: String(tk.note || '').trim()
+      })) : [];
+      return {
+        id,
+        name: String(pr.name || `Bambu Lab #${idx + 1}`).trim(),
+        model: String(pr.model || 'A1').trim(),
+        nozzle: String(pr.nozzle || '0.4 мм').trim(),
+        hours: Math.max(0, Math.round(Number(pr.hours) || 0)),
+        status,
+        note: String(pr.note || '').trim(),
+        tasks
+      };
+    }) : [];
+
+    // 9. Sanitize Maintenance & Repair History (state.maintenanceLogs)
+    const maintenanceLogs = Array.isArray(raw.maintenanceLogs)
+      ? raw.maintenanceLogs.filter(m => m && typeof m === 'object' && m.taskTitle).slice(0, 300).map((m, idx) => ({
+          id: String(m.id || `ML-${Date.now()}-${idx}`),
+          date: String(m.date || todayIso()).trim(),
+          printerId: String(m.printerId || '').trim(),
+          printerName: String(m.printerName || 'Принтер').trim(),
+          taskTitle: String(m.taskTitle || 'Обслуживание').trim(),
+          partId: String(m.partId || '').trim(),
+          partName: String(m.partName || '').trim(),
+          partQty: Math.max(0, Math.round(Number(m.partQty) || 0)),
+          cost: Math.max(0, Math.round(Number(m.cost) || 0)),
+          hoursAtService: Math.max(0, Math.round(Number(m.hoursAtService) || 0)),
+          note: String(m.note || '').trim()
+        }))
+      : [];
+
     return {
-      version: 5,
+      version: 7,
       updatedAt: Math.max(0, Number(raw.updatedAt) || 0),
       spools,
       hardware,
@@ -708,7 +907,10 @@
       dismissedDeficits: Array.isArray(raw.dismissedDeficits)
         ? Array.from(new Set(raw.dismissedDeficits.map(x => String(x || '').trim()).filter(Boolean)))
         : [],
-      usageByDay
+      usageByDay,
+      parts,
+      printers,
+      maintenanceLogs
     };
   }
 
@@ -827,6 +1029,7 @@
         stockSortArch: String(raw.stockSortArch || 'date-desc'),
         transitSort: String(raw.transitSort || 'eta-asc'),
         transitMode: raw.transitMode === 'list' ? 'list' : 'grid',
+        partsSort: String(raw.partsSort || 'default'),
         deliveryLeadDays: Number(raw.deliveryLeadDays) === 30 ? 30 : 21,
         statsPeriodMode: raw.statsPeriodMode === 'month' ? 'month' : 'week'
       };
@@ -839,6 +1042,7 @@
         stockSortArch: 'date-desc',
         transitSort: 'eta-asc',
         transitMode: 'grid',
+        partsSort: 'default',
         deliveryLeadDays: 21,
         statsPeriodMode: 'week'
       };
@@ -873,6 +1077,10 @@
   let transitFilterMat = 'ALL';
   let transitFilterWave = 'ALL';
   let transitSearch = '';
+  let fleetMode = 'printers'; // printers | parts
+  let fleetFilterDueOnly = false;
+  let partsSearch = '';
+  let partsFilterLow = false;
   let ovTransitExpanded = false;
   let analyticsCacheSig = '';
   let analyticsCacheVal = null;
@@ -1225,7 +1433,7 @@
     const dk = (dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso)) ? dateIso : todayIso();
     if (!state.usageByDay || typeof state.usageByDay !== 'object') state.usageByDay = {};
     if (!state.usageByDay[dk]) {
-      state.usageByDay[dk] = { g: 0, c: 0, hwC: 0, hwQ: 0, inG: 0, inC: 0, inHwC: 0, m: {}, mc: {}, inM: {}, inMc: {}, items: {} };
+      state.usageByDay[dk] = { g: 0, c: 0, hwC: 0, hwQ: 0, partC: 0, partQ: 0, inG: 0, inC: 0, inHwC: 0, inPartC: 0, m: {}, mc: {}, inM: {}, inMc: {}, items: {} };
     }
     return state.usageByDay[dk];
   }
@@ -1233,7 +1441,7 @@
   function cleanupUsageDay(dk) {
     if (!state.usageByDay || !state.usageByDay[dk]) return;
     const d = state.usageByDay[dk];
-    if ((d.g || 0) <= 0 && (d.c || 0) <= 0 && (d.hwC || 0) <= 0 && (d.hwQ || 0) <= 0 && (d.inG || 0) <= 0 && (d.inC || 0) <= 0 && (d.inHwC || 0) <= 0) {
+    if ((d.g || 0) <= 0 && (d.c || 0) <= 0 && (d.hwC || 0) <= 0 && (d.hwQ || 0) <= 0 && (d.partC || 0) <= 0 && (d.partQ || 0) <= 0 && (d.inG || 0) <= 0 && (d.inC || 0) <= 0 && (d.inHwC || 0) <= 0 && (d.inPartC || 0) <= 0) {
       delete state.usageByDay[dk];
     }
   }
@@ -1318,6 +1526,22 @@
     if (c <= 0) return;
     const d = ensureUsageDay(dateIso);
     d.inHwC = Math.round((d.inHwC || 0) + c);
+  }
+
+  function recordDailyPartUsage(partQty, cost, dateIso = null) {
+    const q = Math.max(0, Math.round(Number(partQty) || 0));
+    const c = Math.max(0, Math.round(Number(cost) || 0));
+    if (q <= 0 && c <= 0) return;
+    const d = ensureUsageDay(dateIso);
+    d.partQ = Math.round((d.partQ || 0) + q);
+    d.partC = Math.round((d.partC || 0) + c);
+  }
+
+  function recordDailyPartRestock(cost, dateIso = null) {
+    const c = Math.max(0, Math.round(Number(cost) || 0));
+    if (c <= 0) return;
+    const d = ensureUsageDay(dateIso);
+    d.inPartC = Math.round((d.inPartC || 0) + c);
   }
 
   function logAction(type, text, meta = {}) {
@@ -1444,7 +1668,7 @@
     });
 
     state.transit.forEach(t => {
-      if (t.kind === 'hardware') return;
+      if (isNonFilamentKind(t.kind)) return;
       const k = normKey(t.mat, t.finish, t.color);
       const g = (Number(t.qty) || 1) * (Number(t.gramsPerRoll) || 1000);
       groupTransit.set(k, (groupTransit.get(k) || 0) + g);
@@ -1520,6 +1744,95 @@
     return state.hardware.filter(h => getHwStatus(h).code === 'low');
   }
 
+  function getPartTransitQty(part) {
+    const nameKey = normPart(part.name);
+    return (state.transit || [])
+      .filter(t => t.kind === 'part' && ((t.partId && t.partId === part.id) || (!t.partId && normPart(t.name) === nameKey)))
+      .reduce((sum, t) => sum + (Number(t.qty) || 0), 0);
+  }
+
+  function getPartStatus(part) {
+    const trQty = getPartTransitQty(part);
+    if (part.qty < part.min) {
+      if (part.qty + trQty >= part.min) {
+        return { code: 'transit', label: `Едет +${trQty} шт.`, badge: 'badge-transit', trQty };
+      }
+      return { code: 'low', label: 'Докупить', badge: 'badge-low', trQty };
+    }
+    if (trQty > 0) return { code: 'ok_transit', label: `В норме · +${trQty}`, badge: 'badge-ok', trQty };
+    return { code: 'ok', label: 'В норме', badge: 'badge-ok', trQty };
+  }
+
+  function getPartDeficits() {
+    return (state.parts || []).filter(p => getPartStatus(p).code === 'low');
+  }
+
+  function getMaintTaskState(task, printerHours = 0) {
+    const intervalDays = Math.max(1, Number(task.intervalDays) || 30);
+    const intervalHours = Math.max(0, Number(task.intervalHours) || 0);
+    const curHours = Math.max(0, Number(printerHours) || 0);
+    const lastHours = Math.max(0, Number(task.lastDoneHours) || 0);
+
+    let daysLeft = null;
+    let nextIso = '';
+    if (task.lastDone && /^\d{4}-\d{2}-\d{2}$/.test(task.lastDone)) {
+      nextIso = addDaysIso(task.lastDone, intervalDays);
+      daysLeft = getDaysUntilEta(nextIso);
+    }
+
+    let hoursLeft = null;
+    if (intervalHours > 0 && (curHours > 0 || lastHours > 0)) {
+      const elapsedH = Math.max(0, curHours - lastHours);
+      hoursLeft = intervalHours - elapsedH;
+    }
+
+    if (daysLeft === null && hoursLeft === null) {
+      return { code: 'none', daysLeft: null, hoursLeft: null, nextIso: '', label: 'Не отмечено', cls: 'is-none', sortOrder: 1 };
+    }
+
+    const dayOverdue = daysLeft !== null && daysLeft < 0;
+    const hourOverdue = hoursLeft !== null && hoursLeft <= 0;
+    if (dayOverdue || hourOverdue) {
+      const parts = [];
+      if (dayOverdue) parts.push(`+${Math.abs(daysLeft)} дн.`);
+      if (hourOverdue) parts.push(hoursLeft < 0 ? `+${Math.abs(hoursLeft)} ч` : '0 ч');
+      return { code: 'overdue', daysLeft, hoursLeft, nextIso, label: `⚠ ${parts.join(' · ')}`, cls: 'is-overdue', sortOrder: 0 };
+    }
+
+    const daySoon = daysLeft !== null && daysLeft <= 3;
+    const hourSoon = hoursLeft !== null && hoursLeft <= 15;
+    if (daySoon || hourSoon) {
+      const parts = [];
+      if (daySoon) parts.push(daysLeft === 0 ? 'сегодня' : `${daysLeft} дн.`);
+      if (hourSoon) parts.push(`${hoursLeft} ч`);
+      return { code: 'soon', daysLeft, hoursLeft, nextIso, label: parts.join(' · '), cls: 'is-soon', sortOrder: daysLeft === 0 ? 1 : 2 };
+    }
+
+    const okLabel = (daysLeft !== null && hoursLeft !== null)
+      ? `${daysLeft} дн. / ${hoursLeft} ч`
+      : (daysLeft !== null ? `через ${daysLeft} дн.` : `через ${hoursLeft} ч`);
+    return { code: 'ok', daysLeft, hoursLeft, nextIso, label: okLabel, cls: 'is-ok', sortOrder: 3 };
+  }
+
+  function getFleetAlertStats() {
+    let overdueTasks = 0;
+    let soonTasks = 0;
+    let okTasks = 0;
+    (state.printers || []).forEach(pr => {
+      if (pr.status === 'idle') return;
+      (pr.tasks || []).forEach(tk => {
+        const st = getMaintTaskState(tk, pr.hours);
+        if (st.code === 'overdue') overdueTasks += 1;
+        else if (st.code === 'soon') soonTasks += 1;
+        else if (st.code === 'ok') okTasks += 1;
+      });
+    });
+    const partDeficits = getPartDeficits().length;
+    const totalUrgent = overdueTasks + soonTasks + partDeficits;
+    return { overdueTasks, soonTasks, okTasks, partDeficits, totalUrgent };
+  }
+
+
   function needsDrying(spool) {
     if (spool.mat !== 'PETG' && spool.mat !== 'TPU' && spool.mat !== 'PA' && spool.mat !== 'ASA') return false;
     const d = daysSince(spool.lastDried);
@@ -1536,6 +1849,7 @@
     else if (activeTab === 'buy') renderBuy();
     else if (activeTab === 'transit') renderTransit();
     else if (activeTab === 'calc') renderCalc();
+    else if (activeTab === 'fleet') renderFleet();
   }
 
   function renderTabsState() {
@@ -1548,21 +1862,25 @@
     document.querySelectorAll('.mob-nav-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.tab === activeTab);
     });
+    const fleetBtn = document.getElementById('openFleetBtn');
+    if (fleetBtn) fleetBtn.classList.toggle('active', activeTab === 'fleet');
   }
 
   function renderKPIs() {
     const totalNetG = state.spools.reduce((s, x) => s + (Number(x.net) || 0), 0);
     const totalResG = state.spools.reduce((s, x) => s + (Number(x.reserved) || 0), 0);
     const hwVal = state.hardware.reduce((s, h) => s + (Number(h.qty) || 0) * (Number(h.price) || 0), 0);
-    const totalStockVal = state.spools.reduce((s, x) => s + (Number(x.net) || 0) * spoolCostPerGram(x), 0) + hwVal;
-    const transitG = state.transit.filter(x => x.kind !== 'hardware').reduce((s, x) => s + (Number(x.qty) || 1) * (Number(x.gramsPerRoll) || 1000), 0);
-    const transitHwQty = state.transit.filter(x => x.kind === 'hardware').reduce((s, x) => s + (Number(x.qty) || 0), 0);
+    const partsVal = (state.parts || []).reduce((s, p) => s + (Number(p.qty) || 0) * (Number(p.price) || 0), 0);
+    const totalStockVal = state.spools.reduce((s, x) => s + (Number(x.net) || 0) * spoolCostPerGram(x), 0) + hwVal + partsVal;
+    const transitG = state.transit.filter(x => !isNonFilamentKind(x.kind)).reduce((s, x) => s + (Number(x.qty) || 1) * (Number(x.gramsPerRoll) || 1000), 0);
+    const transitHwQty = state.transit.filter(x => isNonFilamentKind(x.kind)).reduce((s, x) => s + (Number(x.qty) || 0), 0);
     const transitVal = state.transit.reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 1), 0);
     const overdueCount = state.transit.filter(t => getOverdueDays(t.eta) > 0).length;
     const dismissedSet = new Set(state.dismissedDeficits || []);
     const activeFilDeficits = getDeficitGroups().filter(g => !dismissedSet.has(g.key)).length;
     const activeHwDeficits = getHwDeficits().filter(h => !dismissedSet.has('hw:' + h.id)).length;
-    const deficitCount = activeFilDeficits + activeHwDeficits;
+    const activePartDeficits = getPartDeficits().filter(p => !dismissedSet.has('part:' + p.id)).length;
+    const deficitCount = activeFilDeficits + activeHwDeficits + activePartDeficits;
     const buyCount = deficitCount + state.toBuy.length;
     const buyBudget = state.toBuy.reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 1), 0);
 
@@ -1591,6 +1909,13 @@
       el.textContent = state.transit.length;
       el.classList.toggle('hidden', state.transit.length === 0);
     });
+    const fleetAlerts = getFleetAlertStats();
+    const fleetBadge = document.getElementById('fleetAlertBadge');
+    if (fleetBadge) {
+      fleetBadge.textContent = fleetAlerts.totalUrgent;
+      fleetBadge.classList.toggle('hidden', fleetAlerts.totalUrgent === 0);
+      fleetBadge.classList.toggle('is-warn', fleetAlerts.overdueTasks === 0 && fleetAlerts.partDeficits === 0 && fleetAlerts.soonTasks > 0);
+    }
   }
 
   function clearDismissedDeficit(key) {
@@ -1603,8 +1928,8 @@
 
   function countLinkedColorRefs(oldKey) {
     if (!oldKey) return { buy: 0, transit: 0, archive: 0, usageDays: 0, dismissed: 0, total: 0 };
-    const buy = (state.toBuy || []).filter(b => b.kind !== 'hardware' && normKey(b.mat, b.finish, b.color) === oldKey).length;
-    const transit = (state.transit || []).filter(t => t.kind !== 'hardware' && normKey(t.mat, t.finish, t.color) === oldKey).length;
+    const buy = (state.toBuy || []).filter(b => !isNonFilamentKind(b.kind) && normKey(b.mat, b.finish, b.color) === oldKey).length;
+    const transit = (state.transit || []).filter(t => !isNonFilamentKind(t.kind) && normKey(t.mat, t.finish, t.color) === oldKey).length;
     const archive = (state.archive || []).filter(a => normKey(a.mat, a.finish, a.color) === oldKey).length;
     let usageDays = 0;
     Object.values(state.usageByDay || {}).forEach(d => {
@@ -1629,7 +1954,7 @@
     let dismissed = 0;
 
     (state.toBuy || []).forEach(b => {
-      if (b.kind !== 'hardware' && normKey(b.mat, b.finish, b.color) === oldKey) {
+      if (!isNonFilamentKind(b.kind) && normKey(b.mat, b.finish, b.color) === oldKey) {
         b.mat = newRef.mat;
         b.finish = newRef.finish;
         b.color = newRef.color;
@@ -1639,7 +1964,7 @@
     });
 
     (state.transit || []).forEach(t => {
-      if (t.kind !== 'hardware' && normKey(t.mat, t.finish, t.color) === oldKey) {
+      if (!isNonFilamentKind(t.kind) && normKey(t.mat, t.finish, t.color) === oldKey) {
         t.mat = newRef.mat;
         t.finish = newRef.finish;
         t.color = newRef.color;
@@ -1795,7 +2120,7 @@
     (state.archive || []).forEach(a => addEntry(a, true));
 
     (state.transit || []).forEach(t => {
-      if (t.kind === 'hardware') return;
+      if (isNonFilamentKind(t.kind)) return;
       const k = normKey(t.mat, t.finish, t.color);
       if (groupMap.has(k)) {
         groupMap.get(k).transitGrams += (Number(t.qty) || 1) * (Number(t.gramsPerRoll) || 1000);
@@ -1990,6 +2315,9 @@
           hwQty: 0,
           hwCost: 0,
           inHwCost: 0,
+          partQty: 0,
+          partCost: 0,
+          inPartCost: 0,
           mats: {},
           itemsMap: new Map()
         };
@@ -2020,6 +2348,9 @@
           hwQty: 0,
           hwCost: 0,
           inHwCost: 0,
+          partQty: 0,
+          partCost: 0,
+          inPartCost: 0,
           mats: {},
           itemsMap: new Map()
         };
@@ -2043,6 +2374,9 @@
         b.hwQty += Number(d.hwQ) || 0;
         b.hwCost += Number(d.hwC) || 0;
         b.inHwCost += Number(d.inHwC) || 0;
+        b.partQty += Number(d.partQ) || 0;
+        b.partCost += Number(d.partC) || 0;
+        b.inPartCost += Number(d.inPartC) || 0;
         Object.keys(d.m || {}).forEach(mg => {
           b.mats[mg] = (b.mats[mg] || 0) + (Number(d.m[mg]) || 0);
         });
@@ -2099,6 +2433,9 @@
         hwQty: Math.round(b.hwQty),
         hwCost: Math.round(b.hwCost),
         inHwCost: Math.round(b.inHwCost),
+        partQty: Math.round(b.partQty),
+        partCost: Math.round(b.partCost),
+        inPartCost: Math.round(b.inPartCost),
         matList,
         items
       };
@@ -2395,7 +2732,7 @@
     const filteredTransit = state.transit
       .filter(t => {
         if (ovFilterMat === 'ALL') return true;
-        return t.kind !== 'hardware' && t.mat === ovFilterMat;
+        return !isNonFilamentKind(t.kind) && t.mat === ovFilterMat;
       })
       .sort((a, b) => {
         const da = getDaysUntilEta(a.eta);
@@ -2412,10 +2749,11 @@
         const late = getOverdueDays(t.eta);
         const etaShort = formatEtaShort(t.eta);
         const etaBadge = etaShort ? `<span class="ov-transit-eta">${esc(etaShort)}</span>` : '';
-        if (t.kind === 'hardware') {
+        if (t.kind === 'hardware' || t.kind === 'part') {
+          const isPart = t.kind === 'part';
           return `
-            <button type="button" data-ov-receive="${esc(t.id)}" class="ov-transit-pill ${late > 0 ? 'is-late' : ''}" title="Нажмите для приёмки фурнитуры">
-              <span>🔩</span>
+            <button type="button" data-ov-receive="${esc(t.id)}" class="ov-transit-pill ${late > 0 ? 'is-late' : ''}" title="Нажмите для приёмки ${isPart ? 'запчасти' : 'фурнитуры'}">
+              <span>${isPart ? '🔧' : '🔩'}</span>
               <span class="truncate">${esc(t.name)} ×${t.qty} шт.</span>
               ${etaBadge}
             </button>
@@ -2441,11 +2779,11 @@
       if (ovFilterMat === 'ALL') {
         const trGroups = new Map();
         visibleTransit.forEach(t => {
-          const gKey = t.kind === 'hardware' ? 'Фурнитура' : matGroupName(t.mat);
+          const gKey = t.kind === 'part' ? 'Запчасти' : (t.kind === 'hardware' ? 'Фурнитура' : matGroupName(t.mat));
           if (!trGroups.has(gKey)) trGroups.set(gKey, []);
           trGroups.get(gKey).push(t);
         });
-        const orderKey = k => (k === 'Фурнитура' ? 10 : matGroupOrder(k));
+        const orderKey = k => (k === 'Фурнитура' ? 10 : (k === 'Запчасти' ? 11 : matGroupOrder(k)));
         const sortedKeys = Array.from(trGroups.keys()).sort((a, b) => orderKey(a) - orderKey(b));
         bodyHtml = sortedKeys.map(k => `
           <div class="ov-transit-group">
@@ -2746,6 +3084,13 @@
                 🔩 <strong>Фурнитура (отдельно):</strong>
                 ${selBucket.hwQty > 0 || selBucket.hwCost > 0 ? `списано ${fmtNum(selBucket.hwQty)} шт. (${fmtNum(selBucket.hwCost)} ₸)` : 'списаний нет'}
                 ${selBucket.inHwCost > 0 ? ` · пополнено на ${fmtNum(selBucket.inHwCost)} ₸` : ''}
+              </div>
+            ` : ''}
+            ${statsMatFilter === 'ALL' && (selBucket.partQty > 0 || selBucket.partCost > 0 || selBucket.inPartCost > 0) ? `
+              <div class="text-11 text-muted" style="padding:6px 8px; border-radius:8px; background:var(--surface); border:1px solid var(--border);">
+                🔧 <strong>Запчасти принтеров (отдельно):</strong>
+                ${selBucket.partQty > 0 || selBucket.partCost > 0 ? `установлено ${fmtNum(selBucket.partQty)} шт. (${fmtNum(selBucket.partCost)} ₸)` : 'списаний нет'}
+                ${selBucket.inPartCost > 0 ? ` · пополнено на ${fmtNum(selBucket.inPartCost)} ₸` : ''}
               </div>
             ` : ''}
 
@@ -3146,16 +3491,21 @@
 
   function renderBuyCard(b) {
     const isHw = b.kind === 'hardware';
+    const isPart = b.kind === 'part';
     const prioBadge = b.priority === 'high'
       ? '<span class="badge badge-pill badge-low">Срочно</span>'
       : '<span class="badge badge-pill badge-pla">По плану</span>';
-    const iconHtml = isHw
-      ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
-      : `<div class="swatch-box ${isTransparent(b) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(b.hex)};"></div>`;
-    const titleHtml = isHw ? esc(b.name || b.color) : esc(b.color);
-    const subHtml = isHw
-      ? `Фурнитура${b.brand ? ' · ' + esc(b.brand) : ''}`
-      : `${esc(b.mat)} ${esc(b.finish)} · ${esc(b.brand)}`;
+    const iconHtml = isPart
+      ? `<div class="part-icon-box" aria-hidden="true">🔧</div>`
+      : (isHw
+        ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
+        : `<div class="swatch-box ${isTransparent(b) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(b.hex)};"></div>`);
+    const titleHtml = (isHw || isPart) ? esc(b.name || b.color) : esc(b.color);
+    const subHtml = isPart
+      ? `Запчасть${b.compat ? ' · ' + esc(b.compat) : ''}`
+      : (isHw
+        ? `Фурнитура${b.brand ? ' · ' + esc(b.brand) : ''}`
+        : `${esc(b.mat)} ${esc(b.finish)} · ${esc(b.brand)}`);
     return `
       <div class="card">
         <div class="flex items-start justify-between gap-2">
@@ -3167,7 +3517,7 @@
             </div>
           </div>
           <div class="flex gap-1 shrink-0">
-            ${isHw ? '<span class="badge badge-pill badge-hw">Фурнитура</span>' : ''}
+            ${isPart ? '<span class="badge badge-pill badge-part">Запчасть</span>' : (isHw ? '<span class="badge badge-pill badge-hw">Фурнитура</span>' : '')}
             ${prioBadge}
           </div>
         </div>
@@ -3190,23 +3540,25 @@
     const dismissedSet = new Set(state.dismissedDeficits || []);
     const allDeficits = getDeficitGroups();
     const allHwDeficits = getHwDeficits();
+    const allPartDeficits = getPartDeficits();
     const deficits = allDeficits.filter(g => !dismissedSet.has(g.key));
     const hwDeficits = allHwDeficits.filter(h => !dismissedSet.has('hw:' + h.id));
+    const partDeficits = allPartDeficits.filter(p => !dismissedSet.has('part:' + p.id));
 
     const an = computeConsumptionAnalytics();
     const recByKey = new Map(an.recommendations.map(r => [r.key, r]));
-    const inBuyKeys = new Set(state.toBuy.filter(b => b.kind !== 'hardware').map(b => normKey(b.mat, b.finish, b.color)));
+    const inBuyKeys = new Set(state.toBuy.filter(b => !isNonFilamentKind(b.kind)).map(b => normKey(b.mat, b.finish, b.color)));
     const allDeficitKeys = new Set(allDeficits.map(g => g.key));
 
     // Exclude items already in manual cart or in red deficit block (no duplicates)
     const eligibleForecasts = an.recommendations.filter(r => !inBuyKeys.has(r.key) && !allDeficitKeys.has(r.key));
     const forecastRecs = eligibleForecasts.filter(r => !dismissedSet.has('fc:' + r.key) && !dismissedSet.has(r.key));
     const hiddenForecastCount = eligibleForecasts.length - forecastRecs.length;
-    const hiddenCount = (allDeficits.length - deficits.length) + (allHwDeficits.length - hwDeficits.length) + hiddenForecastCount;
+    const hiddenCount = (allDeficits.length - deficits.length) + (allHwDeficits.length - hwDeficits.length) + (allPartDeficits.length - partDeficits.length) + hiddenForecastCount;
 
     const autoBlock = document.getElementById('autoDeficitBlock');
     const autoList = document.getElementById('autoDeficitList');
-    autoBlock.classList.toggle('hidden', deficits.length === 0 && hwDeficits.length === 0);
+    autoBlock.classList.toggle('hidden', deficits.length === 0 && hwDeficits.length === 0 && partDeficits.length === 0);
 
     const dismissedBar = document.getElementById('dismissedDeficitsBar');
     const restoreBtn = document.getElementById('restoreDeficitsBtn');
@@ -3273,7 +3625,26 @@
       </div>
     `).join('');
 
-    autoList.innerHTML = filDefHtml + hwDefHtml;
+    const partDefHtml = partDeficits.map(p => `
+      <div class="card card-deficit deficit-card-layout">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <div class="part-icon-box" aria-hidden="true">🔧</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-15">
+              <span class="badge badge-part">Запчасть</span>
+              <span class="text-sm font-bold truncate">${esc(p.name)}</span>
+            </div>
+            <div class="text-xs" style="color:var(--rose);">Остаток ${fmtNum(p.qty)} шт. · порог ${fmtNum(p.min)} шт.${p.compat ? ' · ' + esc(p.compat) : ''}</div>
+          </div>
+        </div>
+        <div class="deficit-card-actions">
+          <button type="button" data-action="order-from-part" data-id="${esc(p.id)}" class="btn btn-sm btn-rose shrink-0">Заказал</button>
+          <button type="button" data-action="dismiss-deficit" data-key="part:${esc(p.id)}" class="btn btn-sm btn-outline" title="Закрыть уведомление" style="min-width:34px; padding:0;">✕</button>
+        </div>
+      </div>
+    `).join('');
+
+    autoList.innerHTML = filDefHtml + hwDefHtml + partDefHtml;
 
     // Forecast recommendations based on consumption stats (unified in Buy tab)
     const forecastBlock = document.getElementById('buyForecastBlock');
@@ -3382,17 +3753,23 @@
     const t = state.transit.find(x => x.id === transitId);
     if (!t) return;
     const isHw = t.kind === 'hardware';
+    const isPart = t.kind === 'part';
+    const isNonFil = isHw || isPart;
     const wave = getTransitWaveInfo(t.eta);
     const etaCd = formatEtaCountdown(t.eta);
     const totalPrice = (Number(t.qty) || 1) * (Number(t.price) || 0);
-    const totalGrams = isHw ? 0 : (Number(t.qty) || 1) * (Number(t.gramsPerRoll) || 1000);
-    const leftIcon = isHw
-      ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
-      : `<div class="swatch-box ${isTransparent(t) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`;
-    const titleMain = isHw ? (t.name || t.color || 'Фурнитура') : (t.color || 'Филамент');
-    const subLine = isHw
-      ? `Фурнитура · ${t.platform || 'Pinduoduo'}`
-      : `${t.mat} ${t.finish} · ${t.brand || 'Pinduoduo'} · ${t.platform || 'Pinduoduo'}`;
+    const totalGrams = isNonFil ? 0 : (Number(t.qty) || 1) * (Number(t.gramsPerRoll) || 1000);
+    const leftIcon = isPart
+      ? `<div class="part-icon-box" aria-hidden="true">🔧</div>`
+      : (isHw
+        ? `<div class="hw-icon-box" aria-hidden="true">🔩</div>`
+        : `<div class="swatch-box ${isTransparent(t) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`);
+    const titleMain = isNonFil ? (t.name || t.color || (isPart ? 'Запчасть' : 'Фурнитура')) : (t.color || 'Филамент');
+    const subLine = isPart
+      ? `Запчасть${t.compat ? ' · ' + t.compat : ''} · ${t.platform || 'Pinduoduo'}`
+      : (isHw
+        ? `Фурнитура · ${t.platform || 'Pinduoduo'}`
+        : `${t.mat} ${t.finish} · ${t.brand || 'Pinduoduo'} · ${t.platform || 'Pinduoduo'}`);
 
     openModal({
       title: `В пути · ${esc(titleMain)}`,
@@ -3411,9 +3788,9 @@
 
           <div class="tr-quick-metrics">
             <div class="tr-quick-metric">
-              <div class="text-11 text-muted">${isHw ? 'Количество' : 'Вес'}</div>
-              <div class="text-xs font-bold tabular">${isHw ? `${fmtNum(t.qty)} шт.` : `${fmtNum(totalGrams)} г`}</div>
-              <div class="text-11 text-muted tabular">${isHw ? 'фурнитура' : `${t.qty} × ${fmtNum(t.gramsPerRoll || 1000)} г`}</div>
+              <div class="text-11 text-muted">${isNonFil ? 'Количество' : 'Вес'}</div>
+              <div class="text-xs font-bold tabular">${isNonFil ? `${fmtNum(t.qty)} шт.` : `${fmtNum(totalGrams)} г`}</div>
+              <div class="text-11 text-muted tabular">${isPart ? 'запчасть' : (isHw ? 'фурнитура' : `${t.qty} × ${fmtNum(t.gramsPerRoll || 1000)} г`)}</div>
             </div>
             <div class="tr-quick-metric">
               <div class="text-11 text-muted">Сумма</div>
@@ -3450,7 +3827,7 @@
     document.getElementById('tqEditBtn').addEventListener('click', () => openOrderToTransitModal(t, null, t.id));
     document.getElementById('tqReceiveBtn').addEventListener('click', () => openReceiveModal(t.id));
     document.getElementById('tqDelBtn').addEventListener('click', () => {
-      const label = isHw ? t.name : t.color;
+      const label = isNonFil ? t.name : t.color;
       openConfirmModal('Удалить заказ в пути?', `Удалить доставку «${label} × ${t.qty} шт.»?`, 'Удалить', () => {
         pushUndoSnapshot();
         state.transit = state.transit.filter(x => x.id !== t.id);
@@ -3470,14 +3847,15 @@
 
     const counts = {
       ALL: state.transit.length,
-      PLA: state.transit.filter(t => t.kind !== 'hardware' && t.mat === 'PLA').length,
-      PETG: state.transit.filter(t => t.kind !== 'hardware' && t.mat === 'PETG').length,
-      TPU: state.transit.filter(t => t.kind !== 'hardware' && t.mat === 'TPU').length,
-      HW: state.transit.filter(t => t.kind === 'hardware').length
+      PLA: state.transit.filter(t => !isNonFilamentKind(t.kind) && t.mat === 'PLA').length,
+      PETG: state.transit.filter(t => !isNonFilamentKind(t.kind) && t.mat === 'PETG').length,
+      TPU: state.transit.filter(t => !isNonFilamentKind(t.kind) && t.mat === 'TPU').length,
+      HW: state.transit.filter(t => t.kind === 'hardware').length,
+      PART: state.transit.filter(t => t.kind === 'part').length
     };
     document.querySelectorAll('.tr-mat-chip').forEach(c => {
       const m = c.dataset.trMat;
-      const label = m === 'ALL' ? 'Все' : (m === 'HW' ? 'Фурнитура' : m);
+      const label = m === 'ALL' ? 'Все' : (m === 'HW' ? 'Фурнитура' : (m === 'PART' ? 'Запчасти' : m));
       c.textContent = `${label} ${counts[m] ?? 0}`;
       c.classList.toggle('active', m === transitFilterMat);
     });
@@ -3494,8 +3872,10 @@
     const baseList = state.transit.filter(t => {
       if (transitFilterMat === 'HW') {
         if (t.kind !== 'hardware') return false;
+      } else if (transitFilterMat === 'PART') {
+        if (t.kind !== 'part') return false;
       } else if (transitFilterMat !== 'ALL') {
-        if (t.kind === 'hardware' || t.mat !== transitFilterMat) return false;
+        if (isNonFilamentKind(t.kind) || t.mat !== transitFilterMat) return false;
       }
       if (q) {
         const hay = `${t.color || ''} ${t.name || ''} ${t.mat || ''} ${t.finish || ''} ${t.brand || ''} ${t.track || ''} ${t.platform || ''} ${t.note || ''}`.toLowerCase();
@@ -3547,8 +3927,8 @@
       const db = getDaysUntilEta(b.eta);
       const diff = (da === null ? 99999 : da) - (db === null ? 99999 : db);
       if (diff !== 0) return diff;
-      const la = a.kind === 'hardware' ? (a.name || '') : (a.color || '');
-      const lb = b.kind === 'hardware' ? (b.name || '') : (b.color || '');
+      const la = isNonFilamentKind(a.kind) ? (a.name || '') : (a.color || '');
+      const lb = isNonFilamentKind(b.kind) ? (b.name || '') : (b.color || '');
       return la.localeCompare(lb, 'ru');
     };
 
@@ -3564,8 +3944,8 @@
         if (sortMode === 'price-asc') return ((Number(a.price) || 0) * (Number(a.qty) || 1)) - ((Number(b.price) || 0) * (Number(b.qty) || 1));
         if (sortMode === 'price-desc') return ((Number(b.price) || 0) * (Number(b.qty) || 1)) - ((Number(a.price) || 0) * (Number(a.qty) || 1));
         if (sortMode === 'alpha') {
-          const la = a.kind === 'hardware' ? (a.name || '') : (a.color || '');
-          const lb = b.kind === 'hardware' ? (b.name || '') : (b.color || '');
+          const la = isNonFilamentKind(a.kind) ? (a.name || '') : (a.color || '');
+          const lb = isNonFilamentKind(b.kind) ? (b.name || '') : (b.color || '');
           return la.localeCompare(lb, 'ru');
         }
         return 0;
@@ -3580,18 +3960,19 @@
 
     const renderTile = t => {
       const isHw = t.kind === 'hardware';
+      const isPart = t.kind === 'part';
       const wave = getTransitWaveInfo(t.eta);
       const etaShort = formatEtaShort(t.eta) || '—';
       const qtyNum = Number(t.qty) || 1;
       const totalVal = qtyNum * (Number(t.price) || 0);
 
-      if (isHw) {
+      if (isHw || isPart) {
         const titleHint = `${t.name} × ${qtyNum} шт. · ${fmtNum(totalVal)} ₸ · ${formatEtaCountdown(t.eta) || 'без даты'}`;
         return `
           <button type="button" data-tr-open="${esc(t.id)}" class="spool-tile spool-tile-solid tr-tile ${wave.ring}" title="${esc(titleHint)}" aria-label="${esc(titleHint)}">
-            <div class="tile-solid-inner tr-tile-inner tr-tile-hw-bg">
+            <div class="tile-solid-inner tr-tile-inner ${isPart ? 'tr-tile-part-bg' : 'tr-tile-hw-bg'}">
               <div class="tile-solid-top">
-                <span class="tile-pill-mat" style="color:#c4b5fd;">🔩 Фурн.</span>
+                <span class="tile-pill-mat" style="color:${isPart ? '#5eead4' : '#c4b5fd'};">${isPart ? '🔧 Запч.' : '🔩 Фурн.'}</span>
                 <span class="tr-pill-eta ${wave.cls}">${esc(etaShort)}</span>
               </div>
               <div class="tr-hw-title">${esc(t.name)}</div>
@@ -3634,20 +4015,28 @@
 
     const renderCompactRow = t => {
       const isHw = t.kind === 'hardware';
+      const isPart = t.kind === 'part';
+      const isNonFil = isHw || isPart;
       const wave = getTransitWaveInfo(t.eta);
       const etaShort = formatEtaShort(t.eta) || (t.eta ? t.eta : '—');
       const qtyNum = Number(t.qty) || 1;
       const totalVal = qtyNum * (Number(t.price) || 0);
-      const leftIcon = isHw
-        ? `<div class="tr-row-hw-icon" aria-hidden="true">🔩</div>`
-        : `<div class="tr-row-swatch ${isTransparent(t) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`;
-      const mainTitle = isHw ? esc(t.name) : esc(t.color);
-      const badgeHtml = isHw
-        ? `<span class="badge badge-hw">Фурн.</span>`
-        : `<span class="badge ${matBadgeClass(t.mat)}">${esc(t.mat)}</span>`;
-      const subParts = isHw
-        ? [t.platform || 'Pinduoduo', `${fmtNum(totalVal)} ₸`]
-        : [t.brand || '', `${t.finish || 'Базовый'}`, `${fmtNum(qtyNum * (Number(t.gramsPerRoll) || 1000))} г`, `${fmtNum(totalVal)} ₸`].filter(Boolean);
+      const leftIcon = isPart
+        ? `<div class="tr-row-part-icon" aria-hidden="true">🔧</div>`
+        : (isHw
+          ? `<div class="tr-row-hw-icon" aria-hidden="true">🔩</div>`
+          : `<div class="tr-row-swatch ${isTransparent(t) ? 'swatch-transparent' : ''}" style="background-color:${safeHex(t.hex, '#38bdf8')};"></div>`);
+      const mainTitle = isNonFil ? esc(t.name) : esc(t.color);
+      const badgeHtml = isPart
+        ? `<span class="badge badge-part">Запч.</span>`
+        : (isHw
+          ? `<span class="badge badge-hw">Фурн.</span>`
+          : `<span class="badge ${matBadgeClass(t.mat)}">${esc(t.mat)}</span>`);
+      const subParts = isPart
+        ? [t.compat || '', t.platform || 'Pinduoduo', `${fmtNum(totalVal)} ₸`].filter(Boolean)
+        : (isHw
+          ? [t.platform || 'Pinduoduo', `${fmtNum(totalVal)} ₸`]
+          : [t.brand || '', `${t.finish || 'Базовый'}`, `${fmtNum(qtyNum * (Number(t.gramsPerRoll) || 1000))} г`, `${fmtNum(totalVal)} ₸`].filter(Boolean));
 
       return `
         <div class="tr-row ${wave.id === 'late' ? 'is-late' : (wave.id === 'soon' ? 'is-soon' : '')}">
@@ -3673,8 +4062,8 @@
     };
 
     const renderGroupSummary = items => {
-      const filG = items.filter(x => x.kind !== 'hardware').reduce((s, x) => s + (Number(x.qty) || 1) * (Number(x.gramsPerRoll) || 1000), 0);
-      const hwQ = items.filter(x => x.kind === 'hardware').reduce((s, x) => s + (Number(x.qty) || 0), 0);
+      const filG = items.filter(x => !isNonFilamentKind(x.kind)).reduce((s, x) => s + (Number(x.qty) || 1) * (Number(x.gramsPerRoll) || 1000), 0);
+      const hwQ = items.filter(x => isNonFilamentKind(x.kind)).reduce((s, x) => s + (Number(x.qty) || 0), 0);
       const sumT = items.reduce((s, x) => s + (Number(x.qty) || 1) * (Number(x.price) || 0), 0);
       const parts = [`${items.length} зак.`];
       if (filG > 0) parts.push(`${(filG / 1000).toFixed(1)} кг`);
@@ -3709,15 +4098,15 @@
     } else if (sortMode === 'mat' && transitFilterMat === 'ALL') {
       const matMap = new Map();
       list.forEach(t => {
-        const mKey = t.kind === 'hardware' ? 'Фурнитура' : matGroupName(t.mat);
+        const mKey = t.kind === 'part' ? 'Запчасти' : (t.kind === 'hardware' ? 'Фурнитура' : matGroupName(t.mat));
         if (!matMap.has(mKey)) matMap.set(mKey, []);
         matMap.get(mKey).push(t);
       });
-      const matOrd = m => (m === 'Фурнитура' ? 99 : matGroupOrder(m));
+      const matOrd = m => (m === 'Фурнитура' ? 98 : (m === 'Запчасти' ? 99 : matGroupOrder(m)));
       const orderedMats = Array.from(matMap.keys()).sort((a, b) => matOrd(a) - matOrd(b));
       el.innerHTML = orderedMats.map(m => {
         const items = matMap.get(m);
-        const badgeCls = m === 'Фурнитура' ? 'badge-hw' : matBadgeClass(m);
+        const badgeCls = m === 'Запчасти' ? 'badge-part' : (m === 'Фурнитура' ? 'badge-hw' : matBadgeClass(m));
         return `
           <div class="ov-group-section">
             <div class="ov-group-head">
@@ -3731,6 +4120,973 @@
     } else {
       el.innerHTML = renderItemsBlock(list);
     }
+  }
+
+  function pushMaintLog(entry) {
+    if (!Array.isArray(state.maintenanceLogs)) state.maintenanceLogs = [];
+    state.maintenanceLogs.unshift({
+      id: 'ML-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      date: entry.date || todayIso(),
+      printerId: String(entry.printerId || ''),
+      printerName: String(entry.printerName || 'Принтер'),
+      taskTitle: String(entry.taskTitle || 'Обслуживание'),
+      partId: String(entry.partId || ''),
+      partName: String(entry.partName || ''),
+      partQty: Math.max(0, Math.round(Number(entry.partQty) || 0)),
+      cost: Math.max(0, Math.round(Number(entry.cost) || 0)),
+      hoursAtService: Math.max(0, Math.round(Number(entry.hoursAtService) || 0)),
+      note: String(entry.note || '').trim()
+    });
+    if (state.maintenanceLogs.length > 300) state.maintenanceLogs.length = 300;
+  }
+
+  function renderFleet() {
+    const printers = state.printers || [];
+    const parts = state.parts || [];
+    const logs = state.maintenanceLogs || [];
+    const alerts = getFleetAlertStats();
+
+    document.getElementById('fleetTabPrinters').classList.toggle('active', fleetMode === 'printers');
+    document.getElementById('fleetTabParts').classList.toggle('active', fleetMode === 'parts');
+    document.getElementById('fleetTabLogs').classList.toggle('active', fleetMode === 'logs');
+    document.getElementById('fleetPrintersCount').textContent = `(${printers.length})`;
+    document.getElementById('fleetPartsCount').textContent = `(${parts.length})`;
+    document.getElementById('fleetLogsCount').textContent = `(${logs.length})`;
+    document.getElementById('fleetMaintDueDot').classList.toggle('hidden', alerts.overdueTasks === 0 && alerts.soonTasks === 0);
+    document.getElementById('fleetPartsLowDot').classList.toggle('hidden', alerts.partDeficits === 0);
+
+    document.getElementById('addPrinterBtn').classList.toggle('hidden', fleetMode !== 'printers');
+    document.getElementById('addPartBtn').classList.toggle('hidden', fleetMode !== 'parts');
+    document.getElementById('addMaintLogBtn').classList.toggle('hidden', fleetMode !== 'logs');
+    document.getElementById('fleetPrintersToolbar').classList.toggle('hidden', fleetMode !== 'printers' || printers.length === 0);
+    const partsTb = document.getElementById('fleetPartsToolbar');
+    if (partsTb) {
+      partsTb.classList.toggle('hidden', fleetMode !== 'parts');
+      partsTb.style.display = fleetMode === 'parts' ? 'flex' : 'none';
+    }
+
+    const container = document.getElementById('fleetContent');
+    if (fleetMode === 'parts') {
+      renderFleetParts(container, alerts);
+      return;
+    }
+    if (fleetMode === 'logs') {
+      renderFleetLogs(container);
+      return;
+    }
+
+    document.getElementById('fleetFilterAll').classList.toggle('active', !fleetFilterDueOnly);
+    document.getElementById('fleetFilterDue').classList.toggle('active', fleetFilterDueOnly);
+    document.getElementById('fleetFilterDue').textContent = `Требуют ТО${(alerts.overdueTasks + alerts.soonTasks) > 0 ? ` (${alerts.overdueTasks + alerts.soonTasks})` : ''}`;
+
+    if (!printers.length) {
+      container.innerHTML = `
+        <div class="fleet-onboard-box">
+          <div style="font-size:26px;">🛠️</div>
+          <div class="text-sm font-bold">Добавьте ваши принтеры Bambu Lab</div>
+          <div class="text-xs text-muted" style="max-width:440px;">
+            Регламент ТО создаётся автоматически по дням и моточасам (смазка X/Y, винты Z, резак, силиконовый носок, PTFE) с напоминаниями в шапке.
+          </div>
+          <button type="button" data-fleet-action="add-my-duo" class="btn btn-sm btn-brand">⚡ Добавить A1 mini + A2L Combo</button>
+          <div class="fleet-presets-row">
+            ${['A1 mini', 'A2L Combo', 'A1', 'P1S', 'X1C'].map(m => `
+              <button type="button" data-quick-add-printer="${esc(m)}" class="btn btn-sm btn-outline">+ ${esc(m)}</button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const partById = new Map(parts.map(p => [p.id, p]));
+    let visiblePrinters = printers;
+    if (fleetFilterDueOnly) {
+      visiblePrinters = printers.filter(pr =>
+        pr.status !== 'idle' && (pr.tasks || []).some(tk => {
+          const st = getMaintTaskState(tk, pr.hours).code;
+          return st === 'overdue' || st === 'soon';
+        })
+      );
+    }
+
+    const summaryHtml = `
+      <div class="fleet-summary-grid">
+        <div class="fleet-summary-card">
+          <div class="text-11 text-muted">Просрочено ТО</div>
+          <div class="font-bold tabular" style="font-size:15px; color:${alerts.overdueTasks > 0 ? 'var(--rose)' : 'var(--text-muted)'};">${alerts.overdueTasks}</div>
+        </div>
+        <div class="fleet-summary-card">
+          <div class="text-11 text-muted">Скоро (≤3д / ≤15ч)</div>
+          <div class="font-bold tabular" style="font-size:15px; color:${alerts.soonTasks > 0 ? 'var(--amber)' : 'var(--text-muted)'};">${alerts.soonTasks}</div>
+        </div>
+        <div class="fleet-summary-card">
+          <div class="text-11 text-muted">Запчасти в дефиците</div>
+          <div class="font-bold tabular" style="font-size:15px; color:${alerts.partDeficits > 0 ? 'var(--rose)' : 'var(--emerald-text)'};">${alerts.partDeficits}</div>
+        </div>
+      </div>
+    `;
+
+    if (!visiblePrinters.length) {
+      container.innerHTML = summaryHtml + `<div class="empty-state">Все активные принтеры обслужены — срочных задач ТО нет 🎉</div>`;
+      return;
+    }
+
+    const statusBadge = st => {
+      if (st === 'maintenance') return `<span class="badge badge-pill badge-warn">На ТО</span>`;
+      if (st === 'idle') return `<span class="badge badge-pill badge-other">Простой</span>`;
+      return `<span class="badge badge-pill badge-ok">В работе</span>`;
+    };
+
+    container.innerHTML = summaryHtml + `
+      <div class="fleet-printers-grid">
+        ${visiblePrinters.map(pr => {
+          const sortedTasks = [...(pr.tasks || [])]
+            .map(tk => ({ tk, st: getMaintTaskState(tk, pr.hours) }))
+            .sort((a, b) => (a.st.sortOrder - b.st.sortOrder) || ((a.st.daysLeft ?? 999) - (b.st.daysLeft ?? 999)));
+          const hasOverdue = pr.status !== 'idle' && sortedTasks.some(x => x.st.code === 'overdue');
+          const hasSoon = pr.status !== 'idle' && !hasOverdue && sortedTasks.some(x => x.st.code === 'soon');
+
+          return `
+            <div class="card printer-card ${hasOverdue ? 'has-overdue' : (hasSoon ? 'has-soon' : '')}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="printer-icon-box" title="Модель ${esc(pr.model)}">${esc(pr.model.slice(0, 4))}</div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold truncate">${esc(pr.name)}</div>
+                    <div class="printer-meta-bar">
+                      <span>${esc(pr.model)}</span>
+                      <span>· Сопло ${esc(pr.nozzle || '0.4 мм')}</span>
+                      <span class="tabular">· ${fmtNum(pr.hours || 0)} ч</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${statusBadge(pr.status)}
+                  <button type="button" data-fleet-action="edit-printer" data-pr="${esc(pr.id)}" class="btn btn-xs btn-outline" title="Настройки принтера" style="min-width:30px; padding:0;">✎</button>
+                </div>
+              </div>
+
+              ${pr.note ? `<div class="text-11 text-muted">${esc(pr.note)}</div>` : ''}
+
+              ${sortedTasks.length ? `
+                <div class="maint-list">
+                  ${sortedTasks.map(({ tk, st }) => {
+                    const linkedPart = tk.partId ? partById.get(tk.partId) : null;
+                    const intervalTxt = tk.intervalHours > 0
+                      ? `раз в ${tk.intervalDays} дн. / ${tk.intervalHours} ч`
+                      : `раз в ${tk.intervalDays} дн.`;
+                    return `
+                      <div class="maint-row ${st.code === 'overdue' ? 'is-overdue' : (st.code === 'soon' ? 'is-soon' : '')}">
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center gap-15" style="flex-wrap:wrap;">
+                            <span class="text-xs font-bold">${esc(tk.title)}</span>
+                            <span class="maint-due-pill ${st.cls}">${esc(st.label)}</span>
+                          </div>
+                          <div class="text-11 text-muted tabular" style="margin-top:2px;">
+                            ${esc(intervalTxt)}${tk.lastDone ? ` · посл. ${formatShortDateRu(tk.lastDone)}` : ''}${tk.intervalHours > 0 && tk.lastDoneHours > 0 ? ` (${fmtNum(tk.lastDoneHours)} ч)` : ''}
+                            ${linkedPart ? ` · <span style="color:#5eead4;">🔧 ${esc(linkedPart.name)} (${linkedPart.qty} шт.)</span>` : ''}
+                          </div>
+                          ${tk.note ? `<div class="text-11 text-muted" style="margin-top:2px; opacity:0.85;">${esc(tk.note)}</div>` : ''}
+                        </div>
+                        <div class="maint-actions">
+                          <button type="button" data-fleet-action="done-task" data-pr="${esc(pr.id)}" data-task="${esc(tk.id)}" class="btn btn-emerald maint-done-btn" title="Отметить выполненным">✓</button>
+                          <button type="button" data-fleet-action="edit-task" data-pr="${esc(pr.id)}" data-task="${esc(tk.id)}" class="btn btn-outline maint-done-btn" title="Редактировать задачу" style="padding:0 7px;">✎</button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              ` : `<div class="text-xs text-muted">Список задач ТО пуст — добавьте регламент обслуживания.</div>`}
+
+              <div class="flex items-center gap-15">
+                <button type="button" data-fleet-action="add-task" data-pr="${esc(pr.id)}" class="btn btn-xs btn-soft flex-1">+ Задача ТО</button>
+                <button type="button" data-fleet-action="add-hours" data-pr="${esc(pr.id)}" class="btn btn-xs btn-outline">⏱ Часы</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderFleetParts(container, alerts) {
+    document.getElementById('partsFilterAll').classList.toggle('active', !partsFilterLow);
+    document.getElementById('partsFilterLow').classList.toggle('active', partsFilterLow);
+    const sortSel = document.getElementById('partsSortSelect');
+    const sortMode = uiPrefs.partsSort || 'default';
+    if (sortSel) sortSel.value = sortMode;
+
+    const q = partsSearch.trim().toLowerCase();
+    let list = (state.parts || []).filter(p => {
+      if (partsFilterLow && getPartStatus(p).code !== 'low') return false;
+      if (q) {
+        const hay = `${p.id} ${p.name} ${p.compat} ${p.platform} ${p.note}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (sortMode !== 'default') {
+      list = [...list].sort((a, b) => {
+        if (sortMode === 'qty-asc') return (Number(a.qty) || 0) - (Number(b.qty) || 0);
+        if (sortMode === 'price-desc') return (Number(b.price) || 0) - (Number(a.price) || 0);
+        if (sortMode === 'alpha') return String(a.name || '').localeCompare(String(b.name || ''), 'ru');
+        return 0;
+      });
+    }
+
+    if (!list.length) {
+      container.innerHTML = (state.parts || []).length
+        ? `<div class="empty-state">Запчасти по фильтру не найдены</div>`
+        : `
+          <div class="fleet-onboard-box">
+            <div style="font-size:26px;">🔧</div>
+            <div class="text-sm font-bold">Склад запчастей Bambu Lab пуст</div>
+            <div class="text-xs text-muted" style="max-width:420px;">
+              Храните здесь сопла, резаки, силиконовые носки, трубки PTFE, пластины PEI и смазку — они не смешиваются с фурнитурой в «Калькуляторе», но автоматически попадают в «Докупить» и «В пути».
+            </div>
+            <button type="button" data-fleet-action="new-part" class="btn btn-sm btn-brand">+ Добавить первую запчасть</button>
+          </div>
+        `;
+      return;
+    }
+
+    const deficitBanner = alerts && alerts.partDeficits > 0 ? `
+      <div class="fleet-alert-bar">
+        <span>⚠ Запчастей ниже порога: <strong>${alerts.partDeficits}</strong> — они уже добавлены в раздел «Докупить».</span>
+        <button type="button" data-fleet-action="go-buy" class="btn btn-xs btn-rose">Открыть «Докупить» →</button>
+      </div>
+    ` : '';
+
+    container.innerHTML = deficitBanner + `
+      <div class="cards-grid cols-3">
+        ${list.map(p => {
+          const st = getPartStatus(p);
+          const pct = p.min > 0 ? Math.max(0, Math.min(100, Math.round((p.qty / (p.min * 2)) * 100))) : 100;
+          const barColor = st.code === 'low' ? 'var(--rose)' : (p.qty <= p.min * 1.3 ? 'var(--amber)' : 'var(--emerald)');
+          return `
+            <div class="card ${st.code === 'low' ? 'card-deficit' : ''}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="part-icon-box" aria-hidden="true">🔧</div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-15">
+                      <span class="text-11 text-muted font-bold">${esc(p.id)}</span>
+                      <span class="text-sm font-bold truncate">${esc(p.name)}</span>
+                    </div>
+                    <div class="text-11 text-muted truncate">${esc(p.compat || 'Все Bambu')} · ${fmtNum(p.price)} ₸/шт · ${esc(p.platform || 'Pinduoduo')}</div>
+                  </div>
+                </div>
+                <span class="badge badge-pill ${st.badge} shrink-0">${esc(st.label)}</span>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <span class="font-bold tabular">${fmtNum(p.qty)} шт. <span class="text-11 text-muted" style="font-weight:400;">(${fmtNum(p.qty * p.price)} ₸)</span></span>
+                  <span class="text-11 text-muted">Порог ${p.min} шт.</span>
+                </div>
+                <div class="progress-track progress-track-lg">
+                  <div class="progress-fill" style="width:${pct}%; background:${barColor};"></div>
+                </div>
+              </div>
+
+              ${p.note ? `<div class="text-11 text-muted">${esc(p.note)}</div>` : ''}
+
+              <div class="flex items-center gap-15">
+                <button type="button" data-fleet-action="part-dec1" data-part="${esc(p.id)}" class="btn btn-sm btn-soft" style="min-width:44px;">−1</button>
+                <button type="button" data-fleet-action="part-restock" data-part="${esc(p.id)}" class="btn btn-sm btn-soft flex-1">+ Приход</button>
+                <button type="button" data-fleet-action="part-edit" data-part="${esc(p.id)}" class="btn btn-sm btn-outline" title="Редактировать" aria-label="Редактировать">✎</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderFleetLogs(container) {
+    const logs = state.maintenanceLogs || [];
+    if (!logs.length) {
+      container.innerHTML = `
+        <div class="fleet-onboard-box">
+          <div style="font-size:24px;">📋</div>
+          <div class="text-sm font-bold">История ТО и ремонтов пока пуста</div>
+          <div class="text-xs text-muted" style="max-width:420px;">
+            Каждая отметка «✓» по регламенту ТО (и любые внеплановые замены сопел/деталей) сохраняется здесь с датой, часами и стоимостью запчастей, а также зеркалируется на лист «Ремонты» в Google Таблице.
+          </div>
+          <button type="button" data-fleet-action="new-maint-log" class="btn btn-sm btn-brand">+ Записать ремонт / ТО</button>
+        </div>
+      `;
+      return;
+    }
+
+    const totalCost = logs.reduce((s, m) => s + (Number(m.cost) || 0), 0);
+    const totalParts = logs.reduce((s, m) => s + (Number(m.partQty) || 0), 0);
+
+    container.innerHTML = `
+      <div class="fleet-summary-grid">
+        <div class="fleet-summary-card">
+          <div class="text-11 text-muted">Записей ТО</div>
+          <div class="font-bold tabular" style="font-size:15px;">${fmtNum(logs.length)}</div>
+        </div>
+        <div class="fleet-summary-card">
+          <div class="text-11 text-muted">Запчастей списано</div>
+          <div class="font-bold tabular" style="font-size:15px; color:#5eead4;">${fmtNum(totalParts)} шт.</div>
+        </div>
+        <div class="fleet-summary-card">
+          <div class="text-11 text-muted">Затраты на ремонт</div>
+          <div class="font-bold tabular" style="font-size:15px; color:var(--amber);">${fmtNum(totalCost)} ₸</div>
+        </div>
+      </div>
+      <div class="maint-log-list">
+        ${logs.map(m => `
+          <div class="maint-log-card">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-15" style="flex-wrap:wrap;">
+                <span class="badge badge-pla">${esc(m.printerName)}</span>
+                <span class="text-xs font-bold">${esc(m.taskTitle)}</span>
+              </div>
+              <div class="text-11 text-muted tabular" style="margin-top:4px;">
+                ${esc(m.date)}${m.hoursAtService > 0 ? ` · ${fmtNum(m.hoursAtService)} ч` : ''}
+                ${m.partName ? ` · <span style="color:#5eead4;">🔧 ${esc(m.partName)} ×${m.partQty || 1}</span>` : ''}
+                ${m.cost > 0 ? ` · <strong style="color:var(--text);">${fmtNum(m.cost)} ₸</strong>` : ''}
+              </div>
+              ${m.note ? `<div class="text-11 text-muted" style="margin-top:3px;">${esc(m.note)}</div>` : ''}
+            </div>
+            <button type="button" data-fleet-action="del-maint-log" data-log="${esc(m.id)}" class="btn btn-xs btn-outline shrink-0" style="color:var(--rose); min-width:30px; padding:0;" title="Удалить запись">✕</button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function openManualMaintLogModal() {
+    const printers = state.printers || [];
+    const parts = state.parts || [];
+    const prOpts = printers.length
+      ? printers.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.model)}, ${fmtNum(p.hours || 0)} ч)</option>`).join('')
+      : `<option value="">— Общий ремонт —</option>`;
+    const partOpts = `<option value="">— Без списания запчасти —</option>` + parts.map(p =>
+      `<option value="${esc(p.id)}">🔧 ${esc(p.name)} (ост. ${p.qty} шт. · ${fmtNum(p.price)} ₸)</option>`
+    ).join('');
+
+    openModal({
+      title: 'Запись ремонта / ТО',
+      bodyHtml: `
+        <form id="manualMaintLogForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="mlPrinter">Принтер</label>
+              <select id="mlPrinter" class="select">${prOpts}</select>
+            </div>
+            <div>
+              <label class="field-label" for="mlDate">Дата</label>
+              <input id="mlDate" type="date" value="${todayIso()}" class="input" />
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="mlTitle">Выполненная работа / ремонт</label>
+            <input id="mlTitle" type="text" required placeholder="Например, Замена сопла 0.4 мм или трубки PTFE" class="input" />
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="mlPart">Списать запчасть</label>
+              <select id="mlPart" class="select">${partOpts}</select>
+            </div>
+            <div>
+              <label class="field-label" for="mlPartQty">Кол-во (шт.)</label>
+              <input id="mlPartQty" type="number" inputmode="numeric" min="1" value="1" class="input" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="mlHours">Наработка принтера (ч)</label>
+              <input id="mlHours" type="number" inputmode="numeric" min="0" value="${printers[0]?.hours || 0}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="mlNote">Комментарий</label>
+              <input id="mlNote" type="text" placeholder="Причина замены / заметка" class="input" />
+            </div>
+          </div>
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="manualMaintLogForm" class="btn btn-emerald flex-1">Сохранить запись</button>
+      `
+    });
+
+    const prSel = document.getElementById('mlPrinter');
+    const hrsInp = document.getElementById('mlHours');
+    prSel.addEventListener('change', () => {
+      const picked = printers.find(x => x.id === prSel.value);
+      if (picked) hrsInp.value = picked.hours || 0;
+    });
+
+    document.getElementById('manualMaintLogForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const title = document.getElementById('mlTitle').value.trim();
+      if (!title) { showToast('Укажите выполненную работу'); return; }
+      const pr = printers.find(x => x.id === prSel.value) || null;
+      const part = parts.find(x => x.id === document.getElementById('mlPart').value) || null;
+      const reqQty = Math.max(1, Math.round(Number(document.getElementById('mlPartQty').value) || 1));
+      const hoursVal = Math.max(0, Math.round(Number(hrsInp.value) || 0));
+      const dateVal = document.getElementById('mlDate').value || todayIso();
+      const noteVal = document.getElementById('mlNote').value.trim();
+
+      pushUndoSnapshot();
+      if (pr && hoursVal > (Number(pr.hours) || 0)) pr.hours = hoursVal;
+      let usedQty = 0;
+      let usedCost = 0;
+      if (part) {
+        usedQty = Math.min(part.qty, reqQty);
+        if (usedQty > 0) {
+          part.qty = Math.max(0, part.qty - usedQty);
+          usedCost = usedQty * (Number(part.price) || 0);
+          recordDailyPartUsage(usedQty, usedCost, dateVal);
+        }
+      }
+      pushMaintLog({
+        date: dateVal,
+        printerId: pr ? pr.id : '',
+        printerName: pr ? pr.name : 'Мастерская',
+        taskTitle: title,
+        partId: part ? part.id : '',
+        partName: part ? part.name : '',
+        partQty: usedQty,
+        cost: usedCost,
+        hoursAtService: hoursVal,
+        note: noteVal
+      });
+      logAction('maint', `Ремонт · ${pr ? pr.name : 'Парк'}: ${title}${usedQty > 0 ? ` (−${usedQty} ${part.name})` : ''}`, usedCost > 0 ? { cost: usedCost, mat: 'Запчасти', hwQty: usedQty } : {});
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast('Запись ремонта сохранена', true);
+    });
+  }
+
+  function openPrinterFormModal(editId = null, prefillModel = null) {
+    const pr = editId ? (state.printers || []).find(x => x.id === editId) : null;
+    const defId = pr ? pr.id : nextPrinterId();
+    const models = ['A1 mini', 'A2L Combo', 'A1', 'P1S', 'P1P', 'X1C', 'H2D', 'Другой'];
+    const initModel = pr ? pr.model : (prefillModel || 'A1 mini');
+    if (!models.includes(initModel)) models.push(initModel);
+    const sameModelCount = (state.printers || []).filter(x => x.model === initModel).length;
+    const defName = pr ? pr.name : `Bambu Lab ${initModel}${sameModelCount > 0 ? ` #${sameModelCount + 1}` : ''}`;
+
+    openModal({
+      title: pr ? `Принтер · ${esc(pr.name)}` : 'Добавить принтер Bambu Lab',
+      bodyHtml: `
+        <form id="printerForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="pfName">Название принтера</label>
+              <input id="pfName" type="text" required value="${esc(defName)}" placeholder="Например, Bambu Lab A1 mini" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="pfModel">Модель</label>
+              <select id="pfModel" class="select">
+                ${models.map(m => `<option value="${esc(m)}" ${m === initModel ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="pfNozzle">Сопло</label>
+              <input id="pfNozzle" type="text" value="${esc(pr?.nozzle || '0.4 мм')}" placeholder="0.4 мм (закал.)" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="pfHours">Наработка (ч)</label>
+              <input id="pfHours" type="number" inputmode="numeric" min="0" value="${pr?.hours ?? 0}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="pfStatus">Статус</label>
+              <select id="pfStatus" class="select">
+                <option value="active" ${(pr?.status || 'active') === 'active' ? 'selected' : ''}>В работе</option>
+                <option value="maintenance" ${pr?.status === 'maintenance' ? 'selected' : ''}>На ТО</option>
+                <option value="idle" ${pr?.status === 'idle' ? 'selected' : ''}>Простой</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="pfNote">Примечание</label>
+            <input id="pfNote" type="text" value="${esc(pr?.note || '')}" placeholder="Пластина PEI, место установки, нюансы..." class="input" />
+          </div>
+          ${!pr ? `
+            <label class="check-row">
+              <input id="pfUseTemplate" type="checkbox" checked />
+              <span>Добавить готовый регламент ТО (дни + часы) под модель</span>
+            </label>
+            <label class="check-row">
+              <input id="pfStartToday" type="checkbox" checked />
+              <span>Считать отсчёт ТО от сегодня и текущих часов</span>
+            </label>
+          ` : ''}
+        </form>
+      `,
+      footHtml: `
+        ${pr ? `<button id="pfDeleteBtn" type="button" class="btn btn-rose-soft">Удалить</button>` : '<button type="button" data-close-modal class="btn btn-outline">Отмена</button>'}
+        <button type="submit" form="printerForm" class="btn btn-brand flex-1">${pr ? 'Сохранить' : 'Добавить принтер'}</button>
+      `
+    });
+
+    if (!pr) {
+      let nameEdited = false;
+      const nameEl = document.getElementById('pfName');
+      const modelEl = document.getElementById('pfModel');
+      nameEl.addEventListener('input', () => { nameEdited = true; });
+      modelEl.addEventListener('change', () => {
+        if (nameEdited) return;
+        const m = modelEl.value;
+        const cnt = (state.printers || []).filter(x => x.model === m).length;
+        nameEl.value = `Bambu Lab ${m}${cnt > 0 ? ` #${cnt + 1}` : ''}`;
+      });
+    }
+
+    if (pr) {
+      document.getElementById('pfDeleteBtn').addEventListener('click', () => {
+        openConfirmModal('Удалить принтер?', `Принтер «${pr.name}» и его график ТО будут удалены.`, 'Удалить', () => {
+          pushUndoSnapshot();
+          state.printers = (state.printers || []).filter(x => x.id !== pr.id);
+          logAction('delete', `Удалён принтер ${pr.name}`);
+          saveState();
+          renderActiveView();
+          showToast('Принтер удалён', true);
+        });
+      });
+    }
+
+    document.getElementById('printerForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = document.getElementById('pfName').value.trim();
+      if (!name) { showToast('Укажите название принтера'); return; }
+      const model = document.getElementById('pfModel').value;
+      const hoursVal = Math.max(0, Math.round(Number(document.getElementById('pfHours').value) || 0));
+      const obj = {
+        id: pr ? pr.id : defId,
+        name,
+        model,
+        nozzle: document.getElementById('pfNozzle').value.trim() || '0.4 мм',
+        hours: hoursVal,
+        status: document.getElementById('pfStatus').value,
+        note: document.getElementById('pfNote').value.trim(),
+        tasks: pr ? (pr.tasks || []) : (document.getElementById('pfUseTemplate').checked ? buildDefaultMaintTasks(model, document.getElementById('pfStartToday').checked, hoursVal) : [])
+      };
+      pushUndoSnapshot();
+      if (!Array.isArray(state.printers)) state.printers = [];
+      if (pr) {
+        Object.assign(pr, obj);
+        logAction('edit', `Обновлён принтер ${obj.name}`);
+      } else {
+        state.printers.push(obj);
+        logAction('add', `Добавлен принтер ${obj.name} (${obj.model})`);
+      }
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(pr ? 'Принтер обновлён' : `Принтер ${obj.name} добавлен`, true);
+    });
+  }
+
+  function openMaintTaskModal(printerId, taskId = null) {
+    const pr = (state.printers || []).find(x => x.id === printerId);
+    if (!pr) return;
+    const tk = taskId ? (pr.tasks || []).find(x => x.id === taskId) : null;
+    const partOpts = `<option value="">— Без списания запчасти —</option>` + (state.parts || []).map(p =>
+      `<option value="${esc(p.id)}" ${tk?.partId === p.id ? 'selected' : ''}>🔧 ${esc(p.name)} (ост. ${p.qty} шт.)</option>`
+    ).join('');
+
+    openModal({
+      title: tk ? `Задача ТО · ${esc(pr.name)}` : `Новая задача ТО · ${esc(pr.name)}`,
+      bodyHtml: `
+        <form id="maintTaskForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <label class="field-label" for="mtTitle">Что нужно обслуживать</label>
+            <input id="mtTitle" type="text" required value="${esc(tk?.title || '')}" placeholder="Например, Замена резака филамента" class="input" />
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="mtInterval">Интервал (дней)</label>
+              <input id="mtInterval" type="number" inputmode="numeric" min="1" max="365" value="${tk?.intervalDays || 30}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="mtIntervalHours">Интервал (ч, 0 = выкл)</label>
+              <input id="mtIntervalHours" type="number" inputmode="numeric" min="0" max="10000" value="${tk?.intervalHours ?? 300}" class="input" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="mtLastDone">Последнее ТО (дата)</label>
+              <input id="mtLastDone" type="date" value="${esc(tk?.lastDone || todayIso())}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="mtLastDoneHours">Наработка при ТО (ч)</label>
+              <input id="mtLastDoneHours" type="number" inputmode="numeric" min="0" value="${tk ? (tk.lastDoneHours ?? pr.hours ?? 0) : (pr.hours || 0)}" class="input" />
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="mtPartId">Привязать запчасть со склада (опционально)</label>
+            <select id="mtPartId" class="select">${partOpts}</select>
+          </div>
+          <div>
+            <label class="field-label" for="mtNote">Памятка / чем обслуживать</label>
+            <input id="mtNote" type="text" value="${esc(tk?.note || '')}" placeholder="Например, смазочное масло / без смазки" class="input" />
+          </div>
+        </form>
+      `,
+      footHtml: `
+        ${tk ? `<button id="mtDeleteBtn" type="button" class="btn btn-rose-soft">Удалить</button>` : '<button type="button" data-close-modal class="btn btn-outline">Отмена</button>'}
+        <button type="submit" form="maintTaskForm" class="btn btn-brand flex-1">${tk ? 'Сохранить' : 'Добавить задачу'}</button>
+      `
+    });
+
+    if (tk) {
+      document.getElementById('mtDeleteBtn').addEventListener('click', () => {
+        openConfirmModal('Удалить задачу ТО?', `Удалить «${tk.title}» у принтера ${pr.name}?`, 'Удалить', () => {
+          pushUndoSnapshot();
+          pr.tasks = (pr.tasks || []).filter(x => x.id !== tk.id);
+          saveState();
+          renderActiveView();
+          showToast('Задача ТО удалена', true);
+        });
+      });
+    }
+
+    document.getElementById('maintTaskForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const title = document.getElementById('mtTitle').value.trim();
+      if (!title) { showToast('Укажите название задачи'); return; }
+      const obj = {
+        id: tk ? tk.id : ('MT-' + Date.now()),
+        title,
+        intervalDays: Math.max(1, Math.min(365, Math.round(Number(document.getElementById('mtInterval').value) || 30))),
+        intervalHours: Math.max(0, Math.min(10000, Math.round(Number(document.getElementById('mtIntervalHours').value) || 0))),
+        lastDone: document.getElementById('mtLastDone').value,
+        lastDoneHours: Math.max(0, Math.round(Number(document.getElementById('mtLastDoneHours').value) || 0)),
+        partId: document.getElementById('mtPartId').value || '',
+        note: document.getElementById('mtNote').value.trim()
+      };
+      pushUndoSnapshot();
+      if (!Array.isArray(pr.tasks)) pr.tasks = [];
+      if (tk) Object.assign(tk, obj);
+      else pr.tasks.push(obj);
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(tk ? 'Задача ТО обновлена' : 'Задача ТО добавлена', true);
+    });
+  }
+
+  function completeMaintTask(printerId, taskId) {
+    const pr = (state.printers || []).find(x => x.id === printerId);
+    const tk = pr ? (pr.tasks || []).find(x => x.id === taskId) : null;
+    if (!pr || !tk) return;
+    const linkedPart = tk.partId ? (state.parts || []).find(p => p.id === tk.partId) : null;
+
+    if (!linkedPart) {
+      pushUndoSnapshot();
+      const today = todayIso();
+      tk.lastDone = today;
+      tk.lastDoneHours = Math.max(0, Number(pr.hours) || 0);
+      if (pr.status === 'maintenance') pr.status = 'active';
+      pushMaintLog({
+        date: today,
+        printerId: pr.id,
+        printerName: pr.name,
+        taskTitle: tk.title,
+        hoursAtService: pr.hours || 0
+      });
+      logAction('maint', `ТО · ${pr.name}: ${tk.title}`);
+      saveState();
+      renderActiveView();
+      showToast(`ТО выполнено: ${tk.title}`, true);
+      return;
+    }
+
+    openModal({
+      title: `Выполнено ТО · ${esc(pr.name)}`,
+      bodyHtml: `
+        <form id="maintDoneForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="text-sm font-bold">${esc(tk.title)}</div>
+          <label class="check-row">
+            <input id="mdDeductPart" type="checkbox" ${linkedPart.qty > 0 ? 'checked' : ''} ${linkedPart.qty <= 0 ? 'disabled' : ''} />
+            <span>Списать 1 шт. <strong>${esc(linkedPart.name)}</strong> со склада запчастей (ост. ${linkedPart.qty} шт.)</span>
+          </label>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="mdHours">Наработка принтера (ч)</label>
+              <input id="mdHours" type="number" inputmode="numeric" min="0" value="${pr.hours || 0}" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="mdNote">Заметка (опц.)</label>
+              <input id="mdNote" type="text" placeholder="Состояние узла..." class="input" />
+            </div>
+          </div>
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="maintDoneForm" class="btn btn-emerald flex-1">✓ Подтвердить ТО</button>
+      `
+    });
+
+    document.getElementById('maintDoneForm').addEventListener('submit', e => {
+      e.preventDefault();
+      pushUndoSnapshot();
+      const today = todayIso();
+      const hrs = Math.max(0, Math.round(Number(document.getElementById('mdHours').value) || 0));
+      const noteVal = document.getElementById('mdNote').value.trim();
+      pr.hours = hrs;
+      tk.lastDone = today;
+      tk.lastDoneHours = hrs;
+      if (pr.status === 'maintenance') pr.status = 'active';
+      const deductChk = document.getElementById('mdDeductPart');
+      let partNote = '';
+      let usedQty = 0;
+      let pCost = 0;
+      if (deductChk && deductChk.checked && linkedPart.qty > 0) {
+        linkedPart.qty = Math.max(0, linkedPart.qty - 1);
+        usedQty = 1;
+        pCost = Number(linkedPart.price) || 0;
+        recordDailyPartUsage(1, pCost);
+        partNote = ` (−1 ${linkedPart.name})`;
+        logAction('maint', `ТО · ${pr.name}: ${tk.title}${partNote}`, { cost: pCost, mat: 'Запчасти', hwQty: 1 });
+      } else {
+        logAction('maint', `ТО · ${pr.name}: ${tk.title}`);
+      }
+      pushMaintLog({
+        date: today,
+        printerId: pr.id,
+        printerName: pr.name,
+        taskTitle: tk.title,
+        partId: usedQty > 0 ? linkedPart.id : '',
+        partName: usedQty > 0 ? linkedPart.name : '',
+        partQty: usedQty,
+        cost: pCost,
+        hoursAtService: hrs,
+        note: noteVal
+      });
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(`ТО выполнено${partNote}`, true);
+    });
+  }
+
+  function openPrinterHoursModal(printerId) {
+    const pr = (state.printers || []).find(x => x.id === printerId);
+    if (!pr) return;
+    openModal({
+      title: `Наработка · ${esc(pr.name)}`,
+      bodyHtml: `
+        <form id="prHoursForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <label class="field-label" for="phVal">Общее время печати на экране принтера (ч)</label>
+            <input id="phVal" type="number" inputmode="numeric" min="0" required autofocus value="${pr.hours || 0}" class="input font-bold" style="font-size:16px;" />
+          </div>
+          <div class="quick-4">
+            ${[10, 25, 50, 100].map(v => `<button type="button" data-ph-add="${v}" class="btn btn-sm btn-soft">+${v} ч</button>`).join('')}
+          </div>
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="prHoursForm" class="btn btn-brand flex-1">Сохранить</button>
+      `
+    });
+    document.querySelectorAll('[data-ph-add]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const inp = document.getElementById('phVal');
+        inp.value = (Number(inp.value) || 0) + Number(btn.dataset.phAdd);
+      });
+    });
+    document.getElementById('prHoursForm').addEventListener('submit', e => {
+      e.preventDefault();
+      pushUndoSnapshot();
+      pr.hours = Math.max(0, Math.round(Number(document.getElementById('phVal').value) || 0));
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(`Наработка ${pr.name}: ${fmtNum(pr.hours)} ч`, true);
+    });
+  }
+
+  function openPartFormModal(editId = null) {
+    const p = editId ? (state.parts || []).find(x => x.id === editId) : null;
+    const defId = p ? p.id : nextPartId();
+    openModal({
+      title: p ? `Запчасть · ${esc(p.id)}` : 'Новая запчасть для принтера',
+      bodyHtml: `
+        <form id="partForm" style="display:flex; flex-direction:column; gap:10px;">
+          ${!p ? `
+            <div>
+              <div class="field-label">Быстрые шаблоны Bambu Lab</div>
+              <div class="part-presets-row">
+                ${PART_QUICK_PRESETS.map((pr, idx) => `<button type="button" data-part-preset="${idx}" class="chip chip-xs">${esc(pr.name)}</button>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="ptId">Код ID</label>
+              <input id="ptId" type="text" value="${esc(defId)}" required class="input" />
+            </div>
+            <div style="grid-column:span 2;">
+              <label class="field-label" for="ptName">Название запчасти</label>
+              <input id="ptName" type="text" required value="${esc(p?.name || '')}" placeholder="Сопло 0.4 мм, резак, PTFE..." class="input" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="ptCompat">Совместимость</label>
+              <input id="ptCompat" type="text" value="${esc(p?.compat || 'Все Bambu')}" placeholder="A1 / A1 mini / P1S / X1C" class="input" />
+            </div>
+            <div>
+              <label class="field-label" for="ptPlatform">Площадка</label>
+              <input id="ptPlatform" type="text" value="${esc(p?.platform || 'Pinduoduo')}" list="platformHints" placeholder="Pinduoduo / Ozon / Kaspi" class="input" />
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div><label class="field-label" for="ptQty">Остаток (шт.)</label><input id="ptQty" type="number" inputmode="numeric" min="0" value="${p?.qty ?? 2}" class="input" /></div>
+            <div><label class="field-label" for="ptMin">Порог (шт.)</label><input id="ptMin" type="number" inputmode="numeric" min="0" value="${p?.min ?? 1}" class="input" /></div>
+            <div><label class="field-label" for="ptPrice">Цена/шт (₸)</label><input id="ptPrice" type="number" inputmode="numeric" min="0" value="${p?.price ?? 500}" class="input" /></div>
+          </div>
+          <div>
+            <label class="field-label" for="ptNote">Примечание</label>
+            <input id="ptNote" type="text" value="${esc(p?.note || '')}" placeholder="Продавец, артикул, нюансы установки" class="input" />
+          </div>
+        </form>
+      `,
+      footHtml: `
+        ${p ? `<button id="ptDeleteBtn" type="button" class="btn btn-rose-soft">Удалить</button>` : '<button type="button" data-close-modal class="btn btn-outline">Отмена</button>'}
+        <button type="submit" form="partForm" class="btn btn-brand flex-1">${p ? 'Сохранить' : 'Добавить'}</button>
+      `
+    });
+
+    if (!p) {
+      document.querySelectorAll('[data-part-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = PART_QUICK_PRESETS[Number(btn.dataset.partPreset)];
+          if (!item) return;
+          document.getElementById('ptName').value = item.name;
+          document.getElementById('ptCompat').value = item.compat;
+          document.getElementById('ptPrice').value = item.price;
+          document.getElementById('ptMin').value = item.min;
+          modalFormDirty = true;
+        });
+      });
+    }
+
+    if (p) {
+      document.getElementById('ptDeleteBtn').addEventListener('click', () => {
+        openConfirmModal('Удалить запчасть?', `Запчасть ${p.id} (${p.name}) будет удалена со склада.`, 'Удалить', () => {
+          pushUndoSnapshot();
+          state.parts = (state.parts || []).filter(x => x.id !== p.id);
+          (state.printers || []).forEach(pr => {
+            (pr.tasks || []).forEach(tk => { if (tk.partId === p.id) tk.partId = ''; });
+          });
+          logAction('delete', `Удалена запчасть ${p.id} (${p.name})`);
+          saveState();
+          renderActiveView();
+          showToast('Запчасть удалена', true);
+        });
+      });
+    }
+
+    document.getElementById('partForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const newId = document.getElementById('ptId').value.trim() || defId;
+      const dup = (state.parts || []).some(x => x.id === newId && (!p || x.id !== p.id));
+      if (dup) { showToast(`ID "${newId}" уже занят`); return; }
+      const obj = {
+        id: newId,
+        name: document.getElementById('ptName').value.trim(),
+        compat: document.getElementById('ptCompat').value.trim() || 'Все Bambu',
+        qty: Math.max(0, Math.round(Number(document.getElementById('ptQty').value) || 0)),
+        min: Math.max(0, Math.round(Number(document.getElementById('ptMin').value) || 0)),
+        price: Math.max(0, Number(document.getElementById('ptPrice').value) || 0),
+        platform: document.getElementById('ptPlatform').value.trim() || 'Pinduoduo',
+        note: document.getElementById('ptNote').value.trim()
+      };
+      pushUndoSnapshot();
+      if (!Array.isArray(state.parts)) state.parts = [];
+      if (p) {
+        const prevQty = Number(p.qty) || 0;
+        const deltaQty = obj.qty - prevQty;
+        if (p.id !== newId) {
+          (state.printers || []).forEach(pr => {
+            (pr.tasks || []).forEach(tk => { if (tk.partId === p.id) tk.partId = newId; });
+          });
+          state.transit.forEach(t => { if (t.kind === 'part' && t.partId === p.id) t.partId = newId; });
+          state.toBuy.forEach(b => { if (b.kind === 'part' && b.partId === p.id) b.partId = newId; });
+        }
+        Object.assign(p, obj);
+        if (deltaQty < 0) {
+          const used = Math.abs(deltaQty);
+          const usedCost = used * (Number(obj.price) || 0);
+          recordDailyPartUsage(used, usedCost);
+          logAction('edit', `Запчасть ${obj.id} (${obj.name}): −${used} шт. (ост. ${obj.qty} шт.)`, { cost: usedCost, mat: 'Запчасти', hwQty: used });
+        } else if (deltaQty > 0) {
+          recordDailyPartRestock(deltaQty * (Number(obj.price) || 0));
+          clearDismissedDeficit('part:' + obj.id);
+          logAction('edit', `Запчасть ${obj.id} (${obj.name}): +${deltaQty} шт. (ост. ${obj.qty} шт.)`);
+        } else {
+          logAction('edit', `Изменена запчасть ${obj.id} (${obj.name})`);
+        }
+      } else {
+        state.parts.unshift(obj);
+        if (obj.qty > 0 && obj.price > 0) recordDailyPartRestock(obj.qty * obj.price);
+        clearDismissedDeficit('part:' + obj.id);
+        logAction('add', `Добавлена запчасть ${obj.id} (${obj.name}, ${obj.qty} шт.)`);
+      }
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(p ? 'Запчасть обновлена' : 'Запчасть добавлена', true);
+    });
+  }
+
+  function openPartRestockModal(id) {
+    const p = (state.parts || []).find(x => x.id === id);
+    if (!p) return;
+    openModal({
+      title: `Пополнить запчасть · ${esc(p.name)}`,
+      bodyHtml: `
+        <form id="partRestockForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="text-xs text-muted">Сейчас на складе: <strong>${fmtNum(p.qty)} шт.</strong></div>
+          <div>
+            <label class="field-label" for="prAddQty">Сколько поступило (шт.)</label>
+            <input id="prAddQty" type="number" inputmode="numeric" min="1" required autofocus value="2" class="input font-bold" style="font-size:16px;" />
+          </div>
+          <div class="quick-4">
+            ${[1, 2, 5, 10].map(v => `<button type="button" data-pr-add="${v}" class="btn btn-sm btn-soft">+${v}</button>`).join('')}
+          </div>
+        </form>
+      `,
+      footHtml: `
+        <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+        <button type="submit" form="partRestockForm" class="btn btn-emerald flex-1">Добавить на склад</button>
+      `
+    });
+    document.querySelectorAll('[data-pr-add]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('prAddQty').value = Number(btn.dataset.prAdd);
+      });
+    });
+    document.getElementById('partRestockForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const add = Math.max(1, Math.round(Number(document.getElementById('prAddQty').value) || 0));
+      pushUndoSnapshot();
+      p.qty += add;
+      recordDailyPartRestock(add * (Number(p.price) || 0));
+      clearDismissedDeficit('part:' + p.id);
+      logAction('receive', `Запчасть ${p.name}: +${add} шт. (стало ${p.qty} шт.)`);
+      saveState();
+      closeModal();
+      renderActiveView();
+      showToast(`+${add} шт. · Остаток ${p.qty} шт.`, true);
+    });
   }
 
   function renderCalc() {
@@ -4167,10 +5523,14 @@
               <input id="weighTareCustom" type="number" inputmode="numeric" min="0" value="${s.tare}" class="input font-bold" />
             </div>
           </div>
-          <div id="weighPreviewBox" class="flex items-center justify-between text-xs" style="padding:10px 12px; border-radius:11px; background:var(--emerald-soft); color:var(--emerald-text);">
-            <span>Чистый остаток нетто:</span>
-            <strong id="weighPreview" class="tabular" style="font-size:15px;">${fmtNum(s.net)} г</strong>
+          <div id="weighPreviewBox" class="flex items-center justify-between gap-2 text-xs" style="padding:10px 12px; border-radius:11px; background:var(--emerald-soft); color:var(--emerald-text); flex-wrap:wrap;">
+            <div>
+              <div>Чистый остаток нетто:</div>
+              <div id="weighDeltaLine" class="weigh-delta-line" style="opacity:0.9;">без изменений</div>
+            </div>
+            <strong id="weighPreview" class="tabular" style="font-size:16px;">${fmtNum(s.net)} г</strong>
           </div>
+          ${s.lastUsed ? `<div class="text-11 text-muted">Последний учёт: <strong>${esc(s.lastUsed)}</strong>${daysSince(s.lastUsed) !== null ? ` (${daysSince(s.lastUsed)} дн. назад)` : ''}</div>` : ''}
           <div id="weighOverWarn" class="text-xs hidden" style="padding:8px 10px; border-radius:10px; background:rgba(245,158,11,0.14); color:#fbbf24; border:1px solid rgba(245,158,11,0.35);">
             ⚠ Расчётное нетто больше номинала (${fmtNum(s.initial)} г) — проверьте вес тары. Номинал изменён не будет.
           </div>
@@ -4186,16 +5546,31 @@
     const presetEl = document.getElementById('weighTarePreset');
     const customEl = document.getElementById('weighTareCustom');
     const prevEl = document.getElementById('weighPreview');
-
+    const deltaEl = document.getElementById('weighDeltaLine');
     const warnEl = document.getElementById('weighOverWarn');
+
     function updatePrev() {
       const net = Math.max(0, (Number(grossEl.value) || 0) - (Number(customEl.value) || 0));
+      const diff = net - (Number(s.net) || 0);
       prevEl.textContent = `${fmtNum(net)} г`;
+      if (deltaEl) {
+        if (diff < 0) {
+          const spentG = Math.abs(diff);
+          const spentCost = Math.round(spentG * spoolCostPerGram(s));
+          deltaEl.textContent = `Спишется в расход: −${fmtNum(spentG)} г (~${fmtNum(spentCost)} ₸)`;
+        } else if (diff > 0) {
+          deltaEl.textContent = `Корректировка вверх: +${fmtNum(diff)} г`;
+        } else {
+          deltaEl.textContent = 'без изменений';
+        }
+      }
       if (warnEl) warnEl.classList.toggle('hidden', net <= (Number(s.initial) || 1000));
     }
     presetEl.addEventListener('change', () => { customEl.value = presetEl.value; updatePrev(); });
     grossEl.addEventListener('input', updatePrev);
     customEl.addEventListener('input', updatePrev);
+    grossEl.addEventListener('focus', () => { try { grossEl.select(); } catch (e) {} });
+    setTimeout(() => { try { grossEl.focus(); grossEl.select(); } catch (e) {} }, 40);
     updatePrev();
 
     document.getElementById('weighForm').addEventListener('submit', e => {
@@ -4642,14 +6017,18 @@
 
   function openAddBuyModal(editId = null) {
     const existing = (typeof editId === 'string' && editId) ? state.toBuy.find(x => x.id === editId) : null;
-    let kind = existing?.kind === 'hardware' ? 'hardware' : 'filament';
+    let kind = normalizeItemKind(existing?.kind);
     const isHwInit = kind === 'hardware';
+    const isPartInit = kind === 'part';
     const matOptions = ['PETG', 'PLA', 'TPU', 'ABS', 'ASA', 'PA'];
-    const initMat = (!isHwInit && existing?.mat) ? existing.mat : 'PETG';
+    const initMat = (!isHwInit && !isPartInit && existing?.mat) ? existing.mat : 'PETG';
     if (initMat && !matOptions.includes(initMat)) matOptions.unshift(initMat);
 
     const hwOptions = `<option value="">— Новая позиция —</option>` + state.hardware.map(h =>
       `<option value="${esc(h.id)}" ${isHwInit && existing?.hwId === h.id ? 'selected' : ''}>🔩 ${esc(h.name)} (ост. ${h.qty} шт.)</option>`
+    ).join('');
+    const partOptions = `<option value="">— Новая запчасть —</option>` + (state.parts || []).map(p =>
+      `<option value="${esc(p.id)}" ${isPartInit && existing?.partId === p.id ? 'selected' : ''}>🔧 ${esc(p.name)} (ост. ${p.qty} шт.)</option>`
     ).join('');
 
     openModal({
@@ -4657,11 +6036,12 @@
       bodyHtml: `
         <form id="buyForm" style="display:flex; flex-direction:column; gap:10px;">
           <div class="seg-group" style="width:100%;">
-            <button type="button" id="bfKindFil" class="seg-btn flex-1 ${!isHwInit ? 'active' : ''}" style="justify-content:center;">Филамент</button>
-            <button type="button" id="bfKindHw" class="seg-btn flex-1 ${isHwInit ? 'active' : ''}" style="justify-content:center;">🔩 Фурнитура</button>
+            <button type="button" id="bfKindFil" class="seg-btn flex-1 ${kind === 'filament' ? 'active' : ''}" style="justify-content:center; padding:6px 4px;">Филамент</button>
+            <button type="button" id="bfKindHw" class="seg-btn flex-1 ${kind === 'hardware' ? 'active' : ''}" style="justify-content:center; padding:6px 4px;">🔩 Фурн.</button>
+            <button type="button" id="bfKindPart" class="seg-btn flex-1 ${kind === 'part' ? 'active' : ''}" style="justify-content:center; padding:6px 4px;">🔧 Запч.</button>
           </div>
 
-          <div id="bfFilFields" class="${isHwInit ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
+          <div id="bfFilFields" class="${kind !== 'filament' ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
             <div class="form-grid-3">
               <div>
                 <label class="field-label" for="bfMat">Материал</label>
@@ -4669,31 +6049,42 @@
               </div>
               <div>
                 <label class="field-label" for="bfFinish">Фактура</label>
-                <input id="bfFinish" type="text" value="${esc(!isHwInit && existing ? (existing.finish || 'Базовый') : 'Matte')}" placeholder="Базовый / Matte" class="input" />
+                <input id="bfFinish" type="text" value="${esc(kind === 'filament' && existing ? (existing.finish || 'Базовый') : 'Matte')}" placeholder="Базовый / Matte" class="input" />
               </div>
               <div>
                 <label class="field-label" for="bfHex">Цвет (палитра)</label>
-                <input id="bfHex" type="color" value="${safeHex(!isHwInit && existing ? existing.hex : '#1f2937', '#1f2937')}" class="input" style="padding:3px;" />
+                <input id="bfHex" type="color" value="${safeHex(kind === 'filament' && existing ? existing.hex : '#1f2937', '#1f2937')}" class="input" style="padding:3px;" />
               </div>
             </div>
             <div class="form-grid-2">
               <div>
                 <label class="field-label" for="bfColor">Название цвета</label>
-                <input id="bfColor" type="text" value="${esc(!isHwInit && existing ? (existing.color || '') : '')}" placeholder="Например, Чёрный" class="input" />
+                <input id="bfColor" type="text" value="${esc(kind === 'filament' && existing ? (existing.color || '') : '')}" placeholder="Например, Чёрный" class="input" />
               </div>
               <div>
                 <label class="field-label" for="bfBrand">Бренд / Производитель</label>
-                <input id="bfBrand" type="text" value="${esc(!isHwInit && existing ? (existing.brand || '') : '')}" placeholder="Бренд (KEXCELLED)" class="input" />
+                <input id="bfBrand" type="text" value="${esc(kind === 'filament' && existing ? (existing.brand || '') : '')}" placeholder="Бренд (KEXCELLED)" class="input" />
               </div>
             </div>
           </div>
 
-          <div id="bfHwFields" class="${!isHwInit ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
+          <div id="bfHwFields" class="${kind !== 'hardware' ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
             <div>
               <label class="field-label" for="bfHwSelect">Выбрать со склада фурнитуры</label>
               <select id="bfHwSelect" class="select">${hwOptions}</select>
             </div>
             <input id="bfHwName" type="text" value="${esc(isHwInit && existing ? (existing.name || existing.color || '') : '')}" placeholder="Название фурнитуры (например, LED-модуль)" class="input" />
+          </div>
+
+          <div id="bfPartFields" class="${kind !== 'part' ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
+            <div>
+              <label class="field-label" for="bfPartSelect">Выбрать со склада запчастей</label>
+              <select id="bfPartSelect" class="select">${partOptions}</select>
+            </div>
+            <div class="form-grid-2">
+              <input id="bfPartName" type="text" value="${esc(isPartInit && existing ? (existing.name || existing.color || '') : '')}" placeholder="Сопло 0.4 мм, резак..." class="input" />
+              <input id="bfPartCompat" type="text" value="${esc(isPartInit && existing ? (existing.compat || 'Все Bambu') : 'Все Bambu')}" placeholder="A1 / P1S / X1C" class="input" />
+            </div>
           </div>
 
           <div class="form-grid-2">
@@ -4732,11 +6123,12 @@
     });
 
     function syncBuyKind() {
-      const isHw = kind === 'hardware';
-      document.getElementById('bfKindFil').classList.toggle('active', !isHw);
-      document.getElementById('bfKindHw').classList.toggle('active', isHw);
-      document.getElementById('bfFilFields').classList.toggle('hidden', isHw);
-      document.getElementById('bfHwFields').classList.toggle('hidden', !isHw);
+      document.getElementById('bfKindFil').classList.toggle('active', kind === 'filament');
+      document.getElementById('bfKindHw').classList.toggle('active', kind === 'hardware');
+      document.getElementById('bfKindPart').classList.toggle('active', kind === 'part');
+      document.getElementById('bfFilFields').classList.toggle('hidden', kind !== 'filament');
+      document.getElementById('bfHwFields').classList.toggle('hidden', kind !== 'hardware');
+      document.getElementById('bfPartFields').classList.toggle('hidden', kind !== 'part');
     }
 
     document.getElementById('bfKindFil').addEventListener('click', () => { kind = 'filament'; syncBuyKind(); });
@@ -4744,6 +6136,11 @@
       kind = 'hardware';
       syncBuyKind();
       if (!existing && Number(document.getElementById('bfQty').value) === 1) document.getElementById('bfQty').value = 10;
+    });
+    document.getElementById('bfKindPart').addEventListener('click', () => {
+      kind = 'part';
+      syncBuyKind();
+      if (!existing && Number(document.getElementById('bfQty').value) === 1) document.getElementById('bfQty').value = 2;
     });
 
     document.getElementById('bfHwSelect').addEventListener('change', e => {
@@ -4754,12 +6151,21 @@
         document.getElementById('bfPlatform').value = picked.platform || 'Pinduoduo';
       }
     });
+    document.getElementById('bfPartSelect').addEventListener('change', e => {
+      const picked = (state.parts || []).find(x => x.id === e.target.value);
+      if (picked) {
+        document.getElementById('bfPartName').value = picked.name;
+        document.getElementById('bfPartCompat').value = picked.compat || 'Все Bambu';
+        document.getElementById('bfPrice').value = picked.price;
+        document.getElementById('bfPlatform').value = picked.platform || 'Pinduoduo';
+      }
+    });
 
     let bfPriceManual = Boolean(existing);
     const bfPriceEl = document.getElementById('bfPrice');
     const bfHintEl = document.getElementById('bfPriceHint');
     const updateBfPrice = () => {
-      if (bfPriceManual || kind === 'hardware') return;
+      if (bfPriceManual || kind !== 'filament') return;
       const sug = suggestFilamentPrice(
         document.getElementById('bfMat').value,
         document.getElementById('bfFinish').value,
@@ -4778,19 +6184,20 @@
       document.getElementById(fid).addEventListener('input', updateBfPrice);
       document.getElementById(fid).addEventListener('change', updateBfPrice);
     });
-    if (!existing) updateBfPrice();
+    if (!existing && kind === 'filament') updateBfPrice();
 
     document.getElementById('buyForm').addEventListener('submit', e => {
       e.preventDefault();
-      const isHw = kind === 'hardware';
       let payload = null;
-      if (isHw) {
+      if (kind === 'hardware') {
         const hwName = document.getElementById('bfHwName').value.trim();
         if (!hwName) { showToast('Укажите название фурнитуры'); return; }
         payload = {
           id: existing ? existing.id : ('B-' + Date.now()),
           kind: 'hardware',
           hwId: document.getElementById('bfHwSelect').value || '',
+          partId: '',
+          compat: '',
           name: hwName,
           priority: document.getElementById('bfPrio').value,
           platform: document.getElementById('bfPlatform').value.trim() || 'Pinduoduo',
@@ -4804,6 +6211,28 @@
           price: Math.max(0, Number(document.getElementById('bfPrice').value) || 0),
           note: document.getElementById('bfNote').value.trim()
         };
+      } else if (kind === 'part') {
+        const partName = document.getElementById('bfPartName').value.trim();
+        if (!partName) { showToast('Укажите название запчасти'); return; }
+        payload = {
+          id: existing ? existing.id : ('B-' + Date.now()),
+          kind: 'part',
+          hwId: '',
+          partId: document.getElementById('bfPartSelect').value || '',
+          compat: document.getElementById('bfPartCompat').value.trim() || 'Все Bambu',
+          name: partName,
+          priority: document.getElementById('bfPrio').value,
+          platform: document.getElementById('bfPlatform').value.trim() || 'Pinduoduo',
+          mat: 'PART',
+          finish: '',
+          color: partName,
+          hex: '#14b8a6',
+          brand: '',
+          cnQuery: document.getElementById('bfCn').value.trim(),
+          qty: Math.max(1, Math.round(Number(document.getElementById('bfQty').value) || 1)),
+          price: Math.max(0, Number(document.getElementById('bfPrice').value) || 0),
+          note: document.getElementById('bfNote').value.trim()
+        };
       } else {
         const color = document.getElementById('bfColor').value.trim();
         if (!color) { showToast('Укажите цвет пластика'); return; }
@@ -4811,6 +6240,8 @@
           id: existing ? existing.id : ('B-' + Date.now()),
           kind: 'filament',
           hwId: '',
+          partId: '',
+          compat: '',
           name: '',
           priority: document.getElementById('bfPrio').value,
           platform: document.getElementById('bfPlatform').value.trim() || 'Pinduoduo',
@@ -5003,9 +6434,12 @@
     const isNewBlank = !isEdit && !prefill && !removeBuyId;
     const restoredDraft = isNewBlank ? loadTransitDraft() : null;
     const initData = prefill || restoredDraft;
-    let kind = initData?.kind === 'hardware' ? 'hardware' : 'filament';
+    let kind = normalizeItemKind(initData?.kind);
     const hwOptions = `<option value="">— Новая позиция —</option>` + state.hardware.map(h =>
-      `<option value="${esc(h.id)}" ${initData?.hwId === h.id ? 'selected' : ''}>🔩 ${esc(h.name)} (ост. ${h.qty} шт.)</option>`
+      `<option value="${esc(h.id)}" ${kind === 'hardware' && initData?.hwId === h.id ? 'selected' : ''}>🔩 ${esc(h.name)} (ост. ${h.qty} шт.)</option>`
+    ).join('');
+    const partOptions = `<option value="">— Новая запчасть —</option>` + (state.parts || []).map(p =>
+      `<option value="${esc(p.id)}" ${kind === 'part' && initData?.partId === p.id ? 'selected' : ''}>🔧 ${esc(p.name)} (ост. ${p.qty} шт.)</option>`
     ).join('');
 
     openModal({
@@ -5020,11 +6454,12 @@
             </div>
           ` : ''}
           <div class="seg-group" style="width:100%;">
-            <button type="button" id="tfKindFil" class="seg-btn flex-1 ${kind === 'filament' ? 'active' : ''}" style="justify-content:center;">Филамент</button>
-            <button type="button" id="tfKindHw" class="seg-btn flex-1 ${kind === 'hardware' ? 'active' : ''}" style="justify-content:center;">🔩 Фурнитура</button>
+            <button type="button" id="tfKindFil" class="seg-btn flex-1 ${kind === 'filament' ? 'active' : ''}" style="justify-content:center; padding:6px 4px;">Филамент</button>
+            <button type="button" id="tfKindHw" class="seg-btn flex-1 ${kind === 'hardware' ? 'active' : ''}" style="justify-content:center; padding:6px 4px;">🔩 Фурн.</button>
+            <button type="button" id="tfKindPart" class="seg-btn flex-1 ${kind === 'part' ? 'active' : ''}" style="justify-content:center; padding:6px 4px;">🔧 Запч.</button>
           </div>
 
-          <div id="tfFilFields" class="${kind === 'hardware' ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
+          <div id="tfFilFields" class="${kind !== 'filament' ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
             <div class="form-grid-3">
               <div>
                 <label class="field-label" for="tfMat">Материал</label>
@@ -5044,7 +6479,7 @@
             <div class="form-grid-2">
               <div>
                 <label class="field-label" for="tfColor">Название цвета</label>
-                <input id="tfColor" type="text" value="${esc(initData?.color || '')}" placeholder="Например, Чёрный" class="input" />
+                <input id="tfColor" type="text" value="${esc(kind === 'filament' ? (initData?.color || '') : '')}" placeholder="Например, Чёрный" class="input" />
               </div>
               <div>
                 <label class="field-label" for="tfBrand">Бренд / Производитель</label>
@@ -5053,17 +6488,28 @@
             </div>
           </div>
 
-          <div id="tfHwFields" class="${kind === 'hardware' ? '' : 'hidden'}" style="display:flex; flex-direction:column; gap:10px;">
+          <div id="tfHwFields" class="${kind !== 'hardware' ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
             <div>
               <label class="field-label" for="tfHwSelect">Привязать к складу фурнитуры</label>
               <select id="tfHwSelect" class="select">${hwOptions}</select>
             </div>
-            <input id="tfHwName" type="text" value="${esc(initData?.name || '')}" placeholder="Название фурнитуры (например, LED-модуль MH001)" class="input" />
+            <input id="tfHwName" type="text" value="${esc(kind === 'hardware' ? (initData?.name || '') : '')}" placeholder="Название фурнитуры (например, LED-модуль MH001)" class="input" />
           </div>
 
-          <div id="tfNumGrid" class="${kind === 'hardware' ? 'form-grid-2' : 'form-grid-3'}">
-            <div><label class="field-label" for="tfQty">Шт.</label><input id="tfQty" type="number" inputmode="numeric" min="1" value="${initData?.qty || (kind === 'hardware' ? 10 : 1)}" class="input" /></div>
-            <div id="tfGramsWrap" class="${kind === 'hardware' ? 'hidden' : ''}"><label class="field-label" for="tfGrams">Вес/шт (г)</label><input id="tfGrams" type="number" inputmode="numeric" min="100" value="${initData?.gramsPerRoll || 1000}" class="input" /></div>
+          <div id="tfPartFields" class="${kind !== 'part' ? 'hidden' : ''}" style="display:flex; flex-direction:column; gap:10px;">
+            <div>
+              <label class="field-label" for="tfPartSelect">Привязать к складу запчастей</label>
+              <select id="tfPartSelect" class="select">${partOptions}</select>
+            </div>
+            <div class="form-grid-2">
+              <input id="tfPartName" type="text" value="${esc(kind === 'part' ? (initData?.name || '') : '')}" placeholder="Сопло 0.4 мм, резак, PTFE..." class="input" />
+              <input id="tfPartCompat" type="text" value="${esc(kind === 'part' ? (initData?.compat || 'Все Bambu') : 'Все Bambu')}" placeholder="A1 / P1S / X1C" class="input" />
+            </div>
+          </div>
+
+          <div id="tfNumGrid" class="${isNonFilamentKind(kind) ? 'form-grid-2' : 'form-grid-3'}">
+            <div><label class="field-label" for="tfQty">Шт.</label><input id="tfQty" type="number" inputmode="numeric" min="1" value="${initData?.qty || (kind === 'hardware' ? 10 : (kind === 'part' ? 2 : 1))}" class="input" /></div>
+            <div id="tfGramsWrap" class="${isNonFilamentKind(kind) ? 'hidden' : ''}"><label class="field-label" for="tfGrams">Вес/шт (г)</label><input id="tfGrams" type="number" inputmode="numeric" min="100" value="${initData?.gramsPerRoll || 1000}" class="input" /></div>
             <div><label class="field-label" for="tfPrice">Цена/шт (₸)</label><input id="tfPrice" type="number" inputmode="numeric" min="0" value="${initData?.price ?? suggestFilamentPrice(initData?.mat || 'PETG', initData?.finish || 'Базовый', initData?.brand || 'Lan Bo Da Yin').price}" class="input" /><div id="tfPriceHint" class="price-hint-line hidden"></div></div>
           </div>
           <div class="form-grid-2">
@@ -5095,7 +6541,9 @@
         color: document.getElementById('tfColor').value,
         brand: document.getElementById('tfBrand').value,
         hwId: document.getElementById('tfHwSelect').value,
-        name: document.getElementById('tfHwName').value,
+        partId: document.getElementById('tfPartSelect').value,
+        compat: document.getElementById('tfPartCompat').value,
+        name: kind === 'part' ? document.getElementById('tfPartName').value : document.getElementById('tfHwName').value,
         qty: document.getElementById('tfQty').value,
         gramsPerRoll: document.getElementById('tfGrams').value,
         price: document.getElementById('tfPrice').value,
@@ -5110,7 +6558,7 @@
         draft.name.trim() ||
         draft.track.trim() ||
         draft.note.trim() ||
-        draft.kind === 'hardware' ||
+        isNonFilamentKind(draft.kind) ||
         draft.priceManual ||
         (draft.eta && draft.eta !== today)
       );
@@ -5128,17 +6576,20 @@
     }
 
     function syncKindUI() {
-      const isHw = kind === 'hardware';
-      document.getElementById('tfKindFil').classList.toggle('active', !isHw);
-      document.getElementById('tfKindHw').classList.toggle('active', isHw);
-      document.getElementById('tfFilFields').classList.toggle('hidden', isHw);
-      document.getElementById('tfHwFields').classList.toggle('hidden', !isHw);
-      document.getElementById('tfGramsWrap').classList.toggle('hidden', isHw);
-      document.getElementById('tfNumGrid').className = isHw ? 'form-grid-2' : 'form-grid-3';
+      const isNonFil = isNonFilamentKind(kind);
+      document.getElementById('tfKindFil').classList.toggle('active', kind === 'filament');
+      document.getElementById('tfKindHw').classList.toggle('active', kind === 'hardware');
+      document.getElementById('tfKindPart').classList.toggle('active', kind === 'part');
+      document.getElementById('tfFilFields').classList.toggle('hidden', kind !== 'filament');
+      document.getElementById('tfHwFields').classList.toggle('hidden', kind !== 'hardware');
+      document.getElementById('tfPartFields').classList.toggle('hidden', kind !== 'part');
+      document.getElementById('tfGramsWrap').classList.toggle('hidden', isNonFil);
+      document.getElementById('tfNumGrid').className = isNonFil ? 'form-grid-2' : 'form-grid-3';
     }
 
     document.getElementById('tfKindFil').addEventListener('click', () => { kind = 'filament'; syncKindUI(); persistDraftIfNeeded(); });
     document.getElementById('tfKindHw').addEventListener('click', () => { kind = 'hardware'; syncKindUI(); persistDraftIfNeeded(); });
+    document.getElementById('tfKindPart').addEventListener('click', () => { kind = 'part'; syncKindUI(); persistDraftIfNeeded(); });
 
     document.getElementById('tfHwSelect').addEventListener('change', e => {
       const picked = state.hardware.find(x => x.id === e.target.value);
@@ -5151,11 +6602,23 @@
       persistDraftIfNeeded();
     });
 
+    document.getElementById('tfPartSelect').addEventListener('change', e => {
+      const picked = (state.parts || []).find(x => x.id === e.target.value);
+      if (picked) {
+        document.getElementById('tfPartName').value = picked.name;
+        document.getElementById('tfPartCompat').value = picked.compat || 'Все Bambu';
+        document.getElementById('tfPrice').value = picked.price;
+        document.getElementById('tfPlatform').value = picked.platform || 'Pinduoduo';
+        tfPriceManual = true;
+      }
+      persistDraftIfNeeded();
+    });
+
     if (!isEdit) {
       const tfPriceEl = document.getElementById('tfPrice');
       const tfHintEl = document.getElementById('tfPriceHint');
       const updateTfPrice = () => {
-        if (tfPriceManual || kind === 'hardware') return;
+        if (tfPriceManual || kind !== 'filament') return;
         const sug = suggestFilamentPrice(
           document.getElementById('tfMat').value,
           document.getElementById('tfFinish').value,
@@ -5174,7 +6637,7 @@
         document.getElementById(fid).addEventListener('input', updateTfPrice);
         document.getElementById(fid).addEventListener('change', updateTfPrice);
       });
-      if (!tfPriceManual) updateTfPrice();
+      if (!tfPriceManual && kind === 'filament') updateTfPrice();
     }
 
     const transitFormEl = document.getElementById('transitForm');
@@ -5185,22 +6648,47 @@
 
     transitFormEl.addEventListener('submit', e => {
       e.preventDefault();
-      const isHw = kind === 'hardware';
       const existing = isEdit ? state.transit.find(x => x.id === editId) : null;
       let payload = null;
-      if (isHw) {
+      if (kind === 'hardware') {
         const hwName = document.getElementById('tfHwName').value.trim();
         if (!hwName) { showToast('Укажите название фурнитуры'); return; }
         payload = {
           id: existing ? existing.id : ('T-' + Date.now()),
           kind: 'hardware',
           hwId: document.getElementById('tfHwSelect').value || '',
+          partId: '',
+          compat: '',
           name: hwName,
           date: existing ? existing.date : today,
           mat: 'HW',
           finish: '',
           color: hwName,
           hex: '#8b5cf6',
+          brand: document.getElementById('tfPlatform').value.trim() || 'Pinduoduo',
+          qty: Math.max(1, Math.round(Number(document.getElementById('tfQty').value) || 1)),
+          gramsPerRoll: 0,
+          price: Math.max(0, Number(document.getElementById('tfPrice').value) || 0),
+          platform: document.getElementById('tfPlatform').value.trim() || 'Pinduoduo',
+          track: document.getElementById('tfTrack').value.trim(),
+          eta: document.getElementById('tfEta').value,
+          note: document.getElementById('tfNote').value.trim()
+        };
+      } else if (kind === 'part') {
+        const partName = document.getElementById('tfPartName').value.trim();
+        if (!partName) { showToast('Укажите название запчасти'); return; }
+        payload = {
+          id: existing ? existing.id : ('T-' + Date.now()),
+          kind: 'part',
+          hwId: '',
+          partId: document.getElementById('tfPartSelect').value || '',
+          compat: document.getElementById('tfPartCompat').value.trim() || 'Все Bambu',
+          name: partName,
+          date: existing ? existing.date : today,
+          mat: 'PART',
+          finish: '',
+          color: partName,
+          hex: '#14b8a6',
           brand: document.getElementById('tfPlatform').value.trim() || 'Pinduoduo',
           qty: Math.max(1, Math.round(Number(document.getElementById('tfQty').value) || 1)),
           gramsPerRoll: 0,
@@ -5217,6 +6705,8 @@
           id: existing ? existing.id : ('T-' + Date.now()),
           kind: 'filament',
           hwId: '',
+          partId: '',
+          compat: '',
           name: '',
           date: existing ? existing.date : today,
           mat: document.getElementById('tfMat').value,
@@ -5252,6 +6742,65 @@
   function openReceiveModal(transitId) {
     const t = state.transit.find(x => x.id === transitId);
     if (!t) return;
+
+    if (t.kind === 'part') {
+      openModal({
+        title: 'Приёмка запчасти на склад',
+        bodyHtml: `
+          <form id="receivePartForm" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="text-xs">🔧 <strong>${esc(t.name)}</strong>${t.compat ? ` (${esc(t.compat)})` : ''} · в заказе ${t.qty} шт. (${fmtNum(t.price)} ₸/шт)</div>
+            <div>
+              <label class="field-label" for="rpQty">Принять сейчас (шт.)</label>
+              <input id="rpQty" type="number" inputmode="numeric" min="1" max="${t.qty}" value="${t.qty}" class="input font-bold" style="font-size:16px;" />
+            </div>
+          </form>
+        `,
+        footHtml: `
+          <button type="button" data-close-modal class="btn btn-outline">Отмена</button>
+          <button type="submit" form="receivePartForm" class="btn btn-emerald flex-1">Принять на склад</button>
+        `
+      });
+      document.getElementById('receivePartForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const recQty = Math.max(1, Math.min(t.qty, Math.round(Number(document.getElementById('rpQty').value) || t.qty)));
+        pushUndoSnapshot();
+        if (!Array.isArray(state.parts)) state.parts = [];
+        let target = t.partId ? state.parts.find(p => p.id === t.partId) : null;
+        if (!target) {
+          target = state.parts.find(p => normPart(p.name) === normPart(t.name));
+        }
+        if (target) {
+          target.qty += recQty;
+          if (t.price > 0) target.price = t.price;
+          clearDismissedDeficit('part:' + target.id);
+        } else {
+          state.parts.unshift({
+            id: nextPartId(),
+            name: t.name,
+            compat: t.compat || 'Все Bambu',
+            qty: recQty,
+            min: Math.max(1, Math.floor(recQty / 2)),
+            price: t.price,
+            platform: t.platform || 'Pinduoduo',
+            note: `Принято ${todayIso()}`
+          });
+        }
+        if (recQty >= t.qty) {
+          state.transit = state.transit.filter(x => x.id !== t.id);
+        } else {
+          t.qty -= recQty;
+        }
+        recordDailyPartRestock(recQty * (Number(t.price) || 0));
+        logAction('receive', `Принята запчасть ${t.name}: +${recQty} шт.`);
+        saveState();
+        closeModal();
+        fleetMode = 'parts';
+        activeTab = 'fleet';
+        renderActiveView();
+        showToast(`Принято запчастей: ${recQty} шт.`, true);
+      });
+      return;
+    }
 
     if (t.kind === 'hardware') {
       openModal({
@@ -5411,11 +6960,18 @@
     let monthPlasticCost = 0;
     let monthHwQty = 0;
     let monthHwCost = 0;
+    let monthPartQty = 0;
+    let monthPartCost = 0;
     const byMat = new Map();
     state.history.forEach(h => {
       const matchMonth = activeMonth === 'ALL' ? true : (h.month === activeMonth);
-      if (!matchMonth || (h.type !== 'deduct' && h.type !== 'calc' && h.type !== 'weigh' && !(h.type === 'edit' && (h.grams > 0 || h.hwQty > 0)))) return;
-      if (h.mat === 'Фурнитура' || h.hwQty > 0) {
+      const isUsageType = h.type === 'deduct' || h.type === 'calc' || h.type === 'weigh' ||
+        ((h.type === 'edit' || h.type === 'maint') && (h.grams > 0 || h.hwQty > 0));
+      if (!matchMonth || !isUsageType) return;
+      if (h.mat === 'Запчасти') {
+        monthPartQty += h.hwQty || 0;
+        monthPartCost += h.cost || 0;
+      } else if (h.mat === 'Фурнитура' || h.hwQty > 0) {
         monthHwQty += h.hwQty || 0;
         monthHwCost += h.cost || 0;
       } else if (h.grams > 0) {
@@ -5425,15 +6981,17 @@
         byMat.set(m, (byMat.get(m) || 0) + h.grams);
       }
     });
-    const monthTotalCost = monthPlasticCost + monthHwCost;
+    const monthTotalCost = monthPlasticCost + monthHwCost + monthPartCost;
 
     const matBadges = Array.from(byMat.entries())
       .sort((a, b) => b[1] - a[1])
       .map(([m, g]) => `<span class="badge ${matBadgeClass(m)}">${esc(m)}: ${fmtNum(g)} г</span>`)
       .join('');
-    const hwBadge = monthHwQty > 0
+    const hwBadge = (monthHwQty > 0
       ? `<span class="badge badge-hw">🔩 Фурнитура: ${fmtNum(monthHwQty)} шт. (${fmtNum(monthHwCost)} ₸)</span>`
-      : '';
+      : '') + (monthPartQty > 0
+      ? `<span class="badge badge-part">🔧 Запчасти: ${fmtNum(monthPartQty)} шт. (${fmtNum(monthPartCost)} ₸)</span>`
+      : '');
 
     const monthOpts = months.map(m => `<option value="${esc(m)}" ${m === activeMonth ? 'selected' : ''}>${esc(m)}</option>`).join('') +
       `<option value="ALL" ${activeMonth === 'ALL' ? 'selected' : ''}>За всё время</option>`;
@@ -5450,7 +7008,7 @@
             <div class="font-bold tabular" style="font-size:15px;">${fmtNum(monthGrams)} г <span class="text-11 text-muted" style="font-weight:400;">· ${fmtNum(monthPlasticCost)} ₸</span></div>
           </div>
           <div>
-            <div class="text-11 text-muted">Итого расход (пластик + фурн.)</div>
+            <div class="text-11 text-muted">Итого расход (всего)</div>
             <div class="font-bold tabular" style="font-size:15px; color:var(--brand);">${fmtNum(monthTotalCost)} ₸</div>
           </div>
         </div>
@@ -5508,7 +7066,7 @@
             <span class="text-11 text-muted">${cloudCfg.lastSyncText ? 'Синхр. ' + esc(cloudCfg.lastSyncText) : 'Готово'}</span>
           </div>
           <div class="text-11 text-muted">
-            Профиль: <strong>${esc(currentUser || "Altinbek")}</strong>. База и читаемые листы (Склад, Фурнитура, В пути, Докупить, Журнал, Архив, Расход) хранятся в вашей Google Таблице.
+            Профиль: <strong>${esc(currentUser || "Altinbek")}</strong>. База и читаемые листы (Склад, Фурнитура, Запчасти, Принтеры и ТО, Ремонты, В пути, Докупить, Журнал, Архив, Расход) хранятся в вашей Google Таблице.
           </div>
           <label class="check-row">
             <input id="cloudAutoChk" type="checkbox" ${cloudCfg.autoSync ? 'checked' : ''} />
@@ -5779,6 +7337,95 @@
     }
   });
 
+  document.getElementById('openFleetBtn').addEventListener('click', () => {
+    activeTab = activeTab === 'fleet' ? 'overview' : 'fleet';
+    renderActiveView();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  document.getElementById('fleetTabPrinters').addEventListener('click', () => { fleetMode = 'printers'; renderFleet(); });
+  document.getElementById('fleetTabParts').addEventListener('click', () => { fleetMode = 'parts'; renderFleet(); });
+  document.getElementById('fleetTabLogs').addEventListener('click', () => { fleetMode = 'logs'; renderFleet(); });
+  document.getElementById('addPrinterBtn').addEventListener('click', () => openPrinterFormModal(null));
+  document.getElementById('addPartBtn').addEventListener('click', () => openPartFormModal(null));
+  document.getElementById('addMaintLogBtn').addEventListener('click', openManualMaintLogModal);
+  document.getElementById('fleetFilterAll').addEventListener('click', () => { fleetFilterDueOnly = false; renderFleet(); });
+  document.getElementById('fleetFilterDue').addEventListener('click', () => { fleetFilterDueOnly = true; renderFleet(); });
+  document.getElementById('partsFilterAll').addEventListener('click', () => { partsFilterLow = false; renderFleet(); });
+  document.getElementById('partsFilterLow').addEventListener('click', () => { partsFilterLow = true; renderFleet(); });
+  document.getElementById('partsSearch').addEventListener('input', e => { partsSearch = e.target.value; renderFleet(); });
+  document.getElementById('partsSortSelect').addEventListener('change', e => {
+    uiPrefs.partsSort = e.target.value;
+    saveUiPrefs();
+    renderFleet();
+  });
+  document.getElementById('fleetContent').addEventListener('click', e => {
+    const qAdd = e.target.closest('button[data-quick-add-printer]');
+    if (qAdd) {
+      openPrinterFormModal(null, qAdd.dataset.quickAddPrinter);
+      return;
+    }
+    const btn = e.target.closest('button[data-fleet-action]');
+    if (!btn) return;
+    const act = btn.dataset.fleetAction;
+    const prId = btn.dataset.pr;
+    const taskId = btn.dataset.task;
+    const partId = btn.dataset.part;
+    if (act === 'add-my-duo') {
+      pushUndoSnapshot();
+      if (!Array.isArray(state.printers)) state.printers = [];
+      ['A1 mini', 'A2L Combo'].forEach(model => {
+        state.printers.push({
+          id: nextPrinterId(),
+          name: `Bambu Lab ${model}`,
+          model,
+          nozzle: '0.4 мм',
+          hours: 0,
+          status: 'active',
+          note: '',
+          tasks: buildDefaultMaintTasks(model, true, 0)
+        });
+      });
+      logAction('add', 'Добавлен парк: Bambu Lab A1 mini + Bambu Lab A2L Combo');
+      saveState();
+      renderActiveView();
+      showToast('Добавлены A1 mini и A2L Combo с регламентом ТО', true);
+    } else if (act === 'go-buy') {
+      activeTab = 'buy';
+      renderActiveView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (act === 'new-maint-log') openManualMaintLogModal();
+    else if (act === 'del-maint-log') {
+      const logId = btn.dataset.log;
+      if (!logId) return;
+      openConfirmModal('Удалить запись ТО?', 'Запись будет удалена из истории обслуживания.', 'Удалить', () => {
+        pushUndoSnapshot();
+        state.maintenanceLogs = (state.maintenanceLogs || []).filter(m => m.id !== logId);
+        saveState();
+        renderActiveView();
+        showToast('Запись удалена', true);
+      });
+    } else if (act === 'edit-printer') openPrinterFormModal(prId);
+    else if (act === 'add-task') openMaintTaskModal(prId, null);
+    else if (act === 'edit-task') openMaintTaskModal(prId, taskId);
+    else if (act === 'done-task') completeMaintTask(prId, taskId);
+    else if (act === 'add-hours') openPrinterHoursModal(prId);
+    else if (act === 'new-part') openPartFormModal(null);
+    else if (act === 'part-restock') openPartRestockModal(partId);
+    else if (act === 'part-edit') openPartFormModal(partId);
+    else if (act === 'part-dec1') {
+      const p = (state.parts || []).find(x => x.id === partId);
+      if (!p) return;
+      if (p.qty <= 0) { showToast('Остаток уже 0 шт.'); return; }
+      pushUndoSnapshot();
+      p.qty = Math.max(0, p.qty - 1);
+      const pCost = Number(p.price) || 0;
+      recordDailyPartUsage(1, pCost);
+      logAction('deduct', `Запчасть ${p.name}: −1 шт. (ост. ${p.qty} шт.)`, { cost: pCost, mat: 'Запчасти', hwQty: 1 });
+      saveState();
+      renderActiveView();
+      showToast(`${p.name}: −1 шт. (ост. ${p.qty})`, true);
+    }
+  });
   document.getElementById('openBackupBtn').addEventListener('click', openBackupModal);
   document.getElementById('openHistoryBtn').addEventListener('click', () => openHistoryModal(null));
   document.getElementById('addSpoolBtn').addEventListener('click', () => openSpoolFormModal(null));
@@ -5850,7 +7497,8 @@
   document.getElementById('dismissAllDeficitsBtn').addEventListener('click', () => {
     const keys = [
       ...getDeficitGroups().map(g => g.key),
-      ...getHwDeficits().map(h => 'hw:' + h.id)
+      ...getHwDeficits().map(h => 'hw:' + h.id),
+      ...getPartDeficits().map(p => 'part:' + p.id)
     ];
     if (!keys.length) return;
     pushUndoSnapshot();
@@ -5887,6 +7535,9 @@
       getHwDeficits().filter(h => !dismissed.has('hw:' + h.id)).forEach(h => {
         lines.push(`[ДЕФИЦИТ ФУРНИТУРА] ${h.name} (ост. ${h.qty} шт., порог ${h.min} шт.)`);
       });
+      getPartDeficits().filter(p => !dismissed.has('part:' + p.id)).forEach(p => {
+        lines.push(`[ДЕФИЦИТ ЗАПЧАСТЬ] ${p.name} (ост. ${p.qty} шт., порог ${p.min} шт.)`);
+      });
     }
     const items = buyFilterPlatform === 'ALL'
       ? state.toBuy
@@ -5900,7 +7551,9 @@
     byPlat.forEach((arr, plat) => {
       lines.push(`\n— ${plat} —`);
       arr.forEach(b => {
-        if (b.kind === 'hardware') {
+        if (b.kind === 'part') {
+          lines.push(`🔧 ${b.name}${b.compat ? ' (' + b.compat + ')' : ''} — ${b.qty} шт.${b.cnQuery ? ' | CN: ' + b.cnQuery : ''}`);
+        } else if (b.kind === 'hardware') {
           lines.push(`🔩 ${b.name} — ${b.qty} шт.${b.cnQuery ? ' | CN: ' + b.cnQuery : ''}`);
         } else {
           lines.push(`${b.mat} ${b.finish} ${b.color} — ${b.qty} шт. (${b.brand})${b.cnQuery ? ' | CN: ' + b.cnQuery : ''}`);
@@ -6194,10 +7847,13 @@
     } else if (action === 'order-from-hw') {
       const h = state.hardware.find(x => x.id === id);
       if (h) openOrderToTransitModal({ kind: 'hardware', hwId: h.id, name: h.name, qty: Math.max(1, h.min * 2 - h.qty), price: h.price, platform: h.platform || 'Pinduoduo', note: `Пополнение ${h.id}` }, null);
+    } else if (action === 'order-from-part') {
+      const p = (state.parts || []).find(x => x.id === id);
+      if (p) openOrderToTransitModal({ kind: 'part', partId: p.id, name: p.name, compat: p.compat, qty: Math.max(1, Math.max(2, p.min * 2) - p.qty), price: p.price, platform: p.platform || 'Pinduoduo', note: `Пополнение ${p.id}` }, null);
     } else if (action === 'del-buy') {
       const b = state.toBuy.find(x => x.id === id);
       if (!b) return;
-      const bLabel = b.kind === 'hardware' ? `${b.name} (Фурнитура)` : `${b.color} (${b.mat})`;
+      const bLabel = b.kind === 'part' ? `${b.name} (Запчасть)` : (b.kind === 'hardware' ? `${b.name} (Фурнитура)` : `${b.color} (${b.mat})`);
       openConfirmModal('Удалить из корзины?', `Удалить позицию «${bLabel}» из плана закупок?`, 'Удалить', () => {
         pushUndoSnapshot();
         state.toBuy = state.toBuy.filter(x => x.id !== id);
@@ -6244,7 +7900,7 @@
     else if (action === 'del-transit') {
       const t = state.transit.find(x => x.id === id);
       if (!t) return;
-      const label = t.kind === 'hardware' ? t.name : t.color;
+      const label = isNonFilamentKind(t.kind) ? t.name : t.color;
       openConfirmModal('Удалить заказ в пути?', `Удалить доставку «${label} × ${t.qty} шт.»?`, 'Удалить', () => {
         pushUndoSnapshot();
         state.transit = state.transit.filter(x => x.id !== id);
@@ -6581,11 +8237,11 @@
     }
   });
 
-  // Unregister any old Service Worker (online-only mode)
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistrations().then(regs => {
-      regs.forEach(r => r.unregister());
-    }).catch(() => {});
+  // Register Offline-First PWA Service Worker (v7.0)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js?v=7.0').catch(() => {});
+    });
   }
 
   // Init via Owner Session Check

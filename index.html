@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=6.6" />
+  <link rel="stylesheet" href="./styles.css?v=7.0" />
 </head>
 <body>
   <!-- Private Owner Login Gate -->
@@ -95,6 +95,11 @@
 
       <!-- Header Actions -->
       <div class="header-actions">
+        <button id="openFleetBtn" type="button" class="icon-btn fleet-header-btn" title="Парк принтеров, ТО и запчасти" aria-label="Парк принтеров и ТО">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          <span class="btn-label">Парк</span>
+          <span id="fleetAlertBadge" class="fleet-hdr-badge hidden">0</span>
+        </button>
         <button id="openHistoryBtn" type="button" class="icon-btn" title="Журнал операций">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           <span class="btn-label">Журнал</span>
@@ -276,6 +281,7 @@
           <button type="button" data-tr-mat="PETG" class="chip chip-xs tr-mat-chip">PETG</button>
           <button type="button" data-tr-mat="TPU" class="chip chip-xs tr-mat-chip">TPU</button>
           <button type="button" data-tr-mat="HW" class="chip chip-xs tr-mat-chip">Фурнитура</button>
+          <button type="button" data-tr-mat="PART" class="chip chip-xs tr-mat-chip">Запчасти</button>
         </div>
         <div class="ov-actions-row">
           <select id="transitSortSelect" class="select ov-sort-select" aria-label="Сортировка заказов в пути">
@@ -416,6 +422,54 @@
       </div>
     </section>
 
+    <!-- TAB 5: PRINTER FLEET, MAINTENANCE & SPARE PARTS (Header Entry) -->
+    <section id="view-fleet" class="tab-view hidden">
+      <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap;">
+        <div class="seg-group stock-seg-scroll no-scrollbar" role="tablist" aria-label="Раздел парка принтеров">
+          <button id="fleetTabPrinters" type="button" class="seg-btn active">
+            Принтеры и ТО <span id="fleetPrintersCount" class="text-11 text-muted tabular"></span>
+            <span id="fleetMaintDueDot" class="status-dot dot-low hidden" title="Требуется обслуживание"></span>
+          </button>
+          <button id="fleetTabParts" type="button" class="seg-btn">
+            Запчасти <span id="fleetPartsCount" class="text-11 text-muted tabular"></span>
+            <span id="fleetPartsLowDot" class="status-dot dot-low hidden" title="Есть дефицит запчастей"></span>
+          </button>
+          <button id="fleetTabLogs" type="button" class="seg-btn">
+            История ТО <span id="fleetLogsCount" class="text-11 text-muted tabular"></span>
+          </button>
+        </div>
+        <button id="addPrinterBtn" type="button" class="btn btn-sm btn-brand shrink-0">+ Принтер</button>
+        <button id="addPartBtn" type="button" class="btn btn-sm btn-brand shrink-0 hidden">+ Запчасть</button>
+        <button id="addMaintLogBtn" type="button" class="btn btn-sm btn-brand shrink-0 hidden">+ Ремонт / ТО</button>
+      </div>
+
+      <div id="fleetPrintersToolbar" class="chip-row no-scrollbar mb-2">
+        <button id="fleetFilterAll" type="button" class="chip chip-xs active">Все принтеры</button>
+        <button id="fleetFilterDue" type="button" class="chip chip-xs">Требуют ТО</button>
+      </div>
+
+      <div id="fleetPartsToolbar" class="hidden mb-2" style="display:flex; flex-direction:column; gap:8px;">
+        <div class="stock-search-sort-row">
+          <div class="input-search-wrap flex-1">
+            <svg class="input-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="partsSearch" type="search" placeholder="Поиск запчасти, модели (A1, P1S), ID..." class="input" />
+          </div>
+          <select id="partsSortSelect" class="select stock-sort-select" aria-label="Сортировка запчастей">
+            <option value="default">↕ Порядок</option>
+            <option value="qty-asc">↕ Остаток ↑</option>
+            <option value="price-desc">↕ Цена ↓</option>
+            <option value="alpha">↕ А–Я</option>
+          </select>
+        </div>
+        <div class="chip-row no-scrollbar">
+          <button id="partsFilterAll" type="button" class="chip chip-xs active">Все запчасти</button>
+          <button id="partsFilterLow" type="button" class="chip chip-xs">Дефицит</button>
+        </div>
+      </div>
+
+      <div id="fleetContent"></div>
+    </section>
+
   </main>
 
   <!-- Mobile Bottom Navigation -->
@@ -457,6 +511,6 @@
     <button id="toastUndoBtn" type="button" class="toast-undo hidden">Отменить</button>
   </div>
 
-  <script src="./app.js?v=6.6"></script>
+  <script src="./app.js?v=7.0"></script>
 </body>
 </html>

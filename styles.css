@@ -2557,3 +2557,266 @@ button:disabled {
   font-size: 11.5px;
   font-weight: 600;
 }
+
+/* v6.7: Bambu Lab Printer Fleet, Maintenance Schedule & Spare Parts */
+.fleet-header-btn {
+  position: relative;
+}
+
+.fleet-header-btn.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: #fdba74;
+}
+
+.fleet-hdr-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--rose);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  border: 1.5px solid var(--bg);
+  pointer-events: none;
+}
+
+.fleet-hdr-badge.is-warn {
+  background: var(--amber);
+  color: #1c1917;
+}
+
+.badge-part {
+  background: rgba(20, 184, 166, 0.16);
+  color: #5eead4;
+  border: 1px solid rgba(20, 184, 166, 0.32);
+}
+
+.part-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 184, 166, 0.16);
+  border: 1px solid rgba(20, 184, 166, 0.35);
+  font-size: 17px;
+}
+
+.tr-tile-part-bg {
+  background: linear-gradient(145deg, #134e4a 0%, #1e293b 100%);
+}
+
+.tr-row-part-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 184, 166, 0.18);
+  border: 1px solid rgba(20, 184, 166, 0.35);
+  font-size: 16px;
+}
+
+@media (max-width: 480px) {
+  .tr-row-part-icon {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.fleet-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.fleet-summary-card {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.fleet-printers-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 820px) {
+  .fleet-printers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.printer-card.has-overdue {
+  border-color: rgba(244, 63, 94, 0.55);
+}
+
+.printer-card.has-soon {
+  border-color: rgba(245, 158, 11, 0.48);
+}
+
+.printer-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(234, 88, 12, 0.14);
+  border: 1px solid rgba(234, 88, 12, 0.34);
+  color: #fdba74;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.printer-meta-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.maint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.maint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.maint-row.is-overdue {
+  border-color: rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.08);
+}
+
+.maint-row.is-soon {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.07);
+}
+
+.maint-due-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.maint-due-pill.is-overdue { background: var(--rose-soft); color: #fda4af; }
+.maint-due-pill.is-soon { background: var(--amber-soft); color: #fcd34d; }
+.maint-due-pill.is-ok { background: var(--emerald-soft); color: #6ee7b7; }
+.maint-due-pill.is-none { background: rgba(148, 163, 184, 0.16); color: var(--text-muted); }
+
+.maint-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.maint-done-btn {
+  min-height: 32px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+
+.fleet-onboard-box {
+  padding: 18px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.fleet-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+
+.part-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+/* v7.0: Compact All-in-One — Maintenance Logs, Hours Badges & Fast Weigh Delta */
+.maint-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.maint-log-card {
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fleet-alert-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(244, 63, 94, 0.10);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fecdd3;
+  font-size: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.weigh-delta-line {
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
