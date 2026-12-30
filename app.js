@@ -1,4 +1,4 @@
-/* FilamentOS v7.0 — Compact All-in-One: A1 mini & A2L Combo Hybrid Maintenance (Days+Hours), Repair History, Fast Weighing & Offline PWA */
+/* FilamentOS v7.0.3 — Unfilled Technical Dashed Cards for Hardware & Spare Parts in Transit (Clear Separation from Color-Filled Filament) */
 (() => {
   'use strict';
 
@@ -12,6 +12,11 @@
   const UI_PREFS_KEY = 'filament_os_ui_prefs_v1';
   const TRANSIT_DRAFT_KEY = 'filament_os_transit_draft_v1';
   const MAX_HISTORY = 200;
+
+  const CYR_LAT_TWINS = {
+    'а': 'a', 'в': 'b', 'с': 'c', 'е': 'e', 'н': 'h', 'к': 'k',
+    'м': 'm', 'о': 'o', 'р': 'p', 'т': 't', 'у': 'y', 'х': 'x'
+  };
 
   const TARE_PRESETS = [
     { label: 'Стандарт пластик (200 г)', grams: 200 },
@@ -743,14 +748,24 @@
             if (!it || typeof it !== 'object') return;
             const ig = Math.max(0, Math.round(Number(it.g) || 0));
             if (ig <= 0) return;
-            items[ik] = {
-              mat: String(it.mat || 'PLA').trim(),
-              finish: String(it.finish || 'Базовый').trim(),
-              color: String(it.color || 'Без названия').trim(),
-              hex: safeHex(it.hex, '#94a3b8'),
-              g: ig,
-              c: Math.max(0, Math.round(Number(it.c) || 0))
-            };
+            const mat = String(it.mat || 'PLA').trim();
+            const finish = String(it.finish || 'Базовый').trim();
+            const color = String(it.color || 'Без названия').trim();
+            const ic = Math.max(0, Math.round(Number(it.c) || 0));
+            const normIk = normKey(mat, finish, color);
+            if (!items[normIk]) {
+              items[normIk] = {
+                mat,
+                finish,
+                color,
+                hex: safeHex(it.hex, '#94a3b8'),
+                g: ig,
+                c: ic
+              };
+            } else {
+              items[normIk].g = Math.round((Number(items[normIk].g) || 0) + ig);
+              items[normIk].c = Math.round((Number(items[normIk].c) || 0) + ic);
+            }
           });
         }
         if (g > 0 || c > 0 || hwC > 0 || hwQ > 0 || partC > 0 || partQ > 0 || inG > 0 || inC > 0 || inHwC > 0 || inPartC > 0) {
@@ -905,7 +920,17 @@
       history,
       archive,
       dismissedDeficits: Array.isArray(raw.dismissedDeficits)
-        ? Array.from(new Set(raw.dismissedDeficits.map(x => String(x || '').trim()).filter(Boolean)))
+        ? Array.from(new Set(raw.dismissedDeficits.map(x => {
+            const k = String(x || '').trim();
+            if (!k) return '';
+            if (k.startsWith('hw:') || k.startsWith('part:')) return k;
+            if (k.startsWith('fc:')) {
+              const segs = k.slice(3).split('|');
+              return segs.length === 3 ? 'fc:' + normKey(segs[0], segs[1], segs[2]) : k;
+            }
+            const segs = k.split('|');
+            return segs.length === 3 ? normKey(segs[0], segs[1], segs[2]) : k;
+          }).filter(Boolean)))
         : [],
       usageByDay,
       parts,
@@ -1624,9 +1649,14 @@
     showToast(`Файл ${filename} сохранён`);
   }
 
-  // --- Core Inventory Logic (Group-Aware + Reserve-Aware + ё/е Normalized) ---
+  // --- Core Inventory Logic (Group-Aware + Reserve-Aware + ё/е & Cyrillic/Latin Homoglyph Normalized) ---
   function normPart(v) {
-    return String(v || '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
+    return String(v || '')
+      .trim()
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/[авсенкмортух]/g, ch => CYR_LAT_TWINS[ch] || ch)
+      .replace(/\s+/g, ' ');
   }
 
   function normKey(mat, finish, color) {
@@ -1646,6 +1676,19 @@
   function spoolCostPerGram(s) {
     return (Number(s.price) || 0) / Math.max(100, Number(s.initial) || 1000);
   }
+
+  function calcWeightedUnitPrice(oldQty, oldPrice, addQty, newPrice) {
+    const oq = Math.max(0, Number(oldQty) || 0);
+    const op = Math.max(0, Number(oldPrice) || 0);
+    const aq = Math.max(0, Number(addQty) || 0);
+    const np = Math.max(0, Number(newPrice) || 0);
+    const totalQty = oq + aq;
+    if (totalQty <= 0) return np || op;
+    if (oq <= 0 || op <= 0) return np || op;
+    if (np <= 0) return op;
+    return Math.round(((oq * op) + (aq * np)) / totalQty);
+  }
+
 
   function buildInventoryStats() {
     const groupNet = new Map();
@@ -3967,19 +4010,18 @@
       const totalVal = qtyNum * (Number(t.price) || 0);
 
       if (isHw || isPart) {
+        const kindCls = isPart ? 'is-part' : 'is-hw';
         const titleHint = `${t.name} × ${qtyNum} шт. · ${fmtNum(totalVal)} ₸ · ${formatEtaCountdown(t.eta) || 'без даты'}`;
         return `
-          <button type="button" data-tr-open="${esc(t.id)}" class="spool-tile spool-tile-solid tr-tile ${wave.ring}" title="${esc(titleHint)}" aria-label="${esc(titleHint)}">
-            <div class="tile-solid-inner tr-tile-inner ${isPart ? 'tr-tile-part-bg' : 'tr-tile-hw-bg'}">
-              <div class="tile-solid-top">
-                <span class="tile-pill-mat" style="color:${isPart ? '#5eead4' : '#c4b5fd'};">${isPart ? '🔧 Запч.' : '🔩 Фурн.'}</span>
-                <span class="tr-pill-eta ${wave.cls}">${esc(etaShort)}</span>
-              </div>
-              <div class="tr-hw-title">${esc(t.name)}</div>
-              <div class="tr-tile-bottom">
-                <span class="tr-pill-name" style="color:var(--text-muted); font-size:9.5px;">${fmtNum(totalVal)} ₸</span>
-                <span class="tr-pill-qty ${qtyNum > 1 ? 'is-multi' : ''}">×${qtyNum}</span>
-              </div>
+          <button type="button" data-tr-open="${esc(t.id)}" class="tr-item-card ${kindCls} ${wave.ring}" title="${esc(titleHint)}" aria-label="${esc(titleHint)}">
+            <div class="tr-item-top">
+              <span class="tr-item-tag ${kindCls}">${isPart ? '🔧 Запч.' : '🔩 Фурн.'}</span>
+              <span class="tr-item-eta ${wave.cls}">${esc(etaShort)}</span>
+            </div>
+            <div class="tr-item-title">${esc(t.name)}</div>
+            <div class="tr-item-foot">
+              <span class="tr-item-price">${fmtNum(totalVal)} ₸</span>
+              <span class="tr-item-qty ${qtyNum > 1 ? 'is-multi' : ''}">×${qtyNum}</span>
             </div>
           </button>
         `;
@@ -4039,7 +4081,7 @@
           : [t.brand || '', `${t.finish || 'Базовый'}`, `${fmtNum(qtyNum * (Number(t.gramsPerRoll) || 1000))} г`, `${fmtNum(totalVal)} ₸`].filter(Boolean));
 
       return `
-        <div class="tr-row ${wave.id === 'late' ? 'is-late' : (wave.id === 'soon' ? 'is-soon' : '')}">
+        <div class="tr-row ${wave.id === 'late' ? 'is-late' : (wave.id === 'soon' ? 'is-soon' : '')} ${isPart ? 'is-part' : (isHw ? 'is-hw' : '')}">
           <button type="button" data-tr-open="${esc(t.id)}" class="tr-row-main" title="Открыть детали заказа">
             ${leftIcon}
             <div class="min-w-0 flex-1">
@@ -5050,17 +5092,32 @@
   function openPartRestockModal(id) {
     const p = (state.parts || []).find(x => x.id === id);
     if (!p) return;
+    let priceMode = 'avg';
     openModal({
       title: `Пополнить запчасть · ${esc(p.name)}`,
       bodyHtml: `
         <form id="partRestockForm" style="display:flex; flex-direction:column; gap:10px;">
-          <div class="text-xs text-muted">Сейчас на складе: <strong>${fmtNum(p.qty)} шт.</strong></div>
-          <div>
-            <label class="field-label" for="prAddQty">Сколько поступило (шт.)</label>
-            <input id="prAddQty" type="number" inputmode="numeric" min="1" required autofocus value="2" class="input font-bold" style="font-size:16px;" />
+          <div class="text-xs text-muted">Сейчас на складе: <strong>${fmtNum(p.qty)} шт.</strong> · ${fmtNum(p.price)} ₸/шт</div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="prAddQty">Поступило (шт.)</label>
+              <input id="prAddQty" type="number" inputmode="numeric" min="1" required autofocus value="2" class="input font-bold" style="font-size:16px;" />
+            </div>
+            <div>
+              <label class="field-label" for="prAddPrice">Цена партии (₸/шт)</label>
+              <input id="prAddPrice" type="number" inputmode="numeric" min="0" value="${Number(p.price) || 0}" class="input font-bold" style="font-size:16px;" />
+            </div>
           </div>
           <div class="quick-4">
             ${[1, 2, 5, 10].map(v => `<button type="button" data-pr-add="${v}" class="btn btn-sm btn-soft">+${v}</button>`).join('')}
+          </div>
+          <div id="prPriceModeBox" class="price-mode-box hidden">
+            <div class="field-label" style="margin:0;">Цена на складе после пополнения</div>
+            <div class="seg-group" style="width:100%;">
+              <button type="button" id="prPriceAvgBtn" class="seg-btn flex-1 active" style="justify-content:center;">Средняя</button>
+              <button type="button" id="prPriceNewBtn" class="seg-btn flex-1" style="justify-content:center;">Новая</button>
+            </div>
+            <div id="prPriceSummary" class="price-mode-summary tabular"></div>
           </div>
         </form>
       `,
@@ -5069,23 +5126,62 @@
         <button type="submit" form="partRestockForm" class="btn btn-emerald flex-1">Добавить на склад</button>
       `
     });
+    const qtyEl = document.getElementById('prAddQty');
+    const priceEl = document.getElementById('prAddPrice');
+    const boxEl = document.getElementById('prPriceModeBox');
+    const avgBtn = document.getElementById('prPriceAvgBtn');
+    const newBtn = document.getElementById('prPriceNewBtn');
+    const sumEl = document.getElementById('prPriceSummary');
+
+    const updatePreview = () => {
+      const add = Math.max(1, Math.round(Number(qtyEl.value) || 0));
+      const np = Math.max(0, Number(priceEl.value) || 0);
+      const oldQ = Math.max(0, Number(p.qty) || 0);
+      const oldP = Math.max(0, Number(p.price) || 0);
+      const showToggle = oldQ > 0 && oldP > 0 && np > 0 && np !== oldP;
+      boxEl.classList.toggle('hidden', !showToggle);
+      if (!showToggle) return;
+      const avgP = calcWeightedUnitPrice(oldQ, oldP, add, np);
+      const resP = priceMode === 'avg' ? avgP : np;
+      const totalQ = oldQ + add;
+      avgBtn.textContent = `Средняя: ${fmtNum(avgP)} ₸`;
+      newBtn.textContent = `Новая: ${fmtNum(np)} ₸`;
+      avgBtn.classList.toggle('active', priceMode === 'avg');
+      newBtn.classList.toggle('active', priceMode === 'new');
+      sumEl.innerHTML = `<span>Итог на складе: <strong>${fmtNum(totalQ)} шт. × ${fmtNum(resP)} ₸</strong></span><strong>${fmtNum(totalQ * resP)} ₸</strong>`;
+    };
+
+    avgBtn.addEventListener('click', () => { priceMode = 'avg'; updatePreview(); });
+    newBtn.addEventListener('click', () => { priceMode = 'new'; updatePreview(); });
+    qtyEl.addEventListener('input', updatePreview);
+    priceEl.addEventListener('input', updatePreview);
     document.querySelectorAll('[data-pr-add]').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.getElementById('prAddQty').value = Number(btn.dataset.prAdd);
+        qtyEl.value = Number(btn.dataset.prAdd);
+        updatePreview();
       });
     });
+    updatePreview();
+
     document.getElementById('partRestockForm').addEventListener('submit', e => {
       e.preventDefault();
-      const add = Math.max(1, Math.round(Number(document.getElementById('prAddQty').value) || 0));
+      const add = Math.max(1, Math.round(Number(qtyEl.value) || 0));
+      const np = Math.max(0, Number(priceEl.value) || 0);
+      const oldQ = Math.max(0, Number(p.qty) || 0);
+      const oldP = Math.max(0, Number(p.price) || 0);
       pushUndoSnapshot();
-      p.qty += add;
-      recordDailyPartRestock(add * (Number(p.price) || 0));
+      const finalPrice = np > 0
+        ? (priceMode === 'avg' && oldQ > 0 && oldP > 0 ? calcWeightedUnitPrice(oldQ, oldP, add, np) : np)
+        : oldP;
+      p.qty = oldQ + add;
+      p.price = finalPrice;
+      recordDailyPartRestock(add * (np > 0 ? np : oldP));
       clearDismissedDeficit('part:' + p.id);
-      logAction('receive', `Запчасть ${p.name}: +${add} шт. (стало ${p.qty} шт.)`);
+      logAction('receive', `Запчасть ${p.name}: +${add} шт. (стало ${p.qty} шт., ${fmtNum(finalPrice)} ₸/шт)`);
       saveState();
       closeModal();
       renderActiveView();
-      showToast(`+${add} шт. · Остаток ${p.qty} шт.`, true);
+      showToast(`+${add} шт. · ${p.qty} шт. по ${fmtNum(finalPrice)} ₸`, true);
     });
   }
 
@@ -6143,27 +6239,64 @@
       if (!existing && Number(document.getElementById('bfQty').value) === 1) document.getElementById('bfQty').value = 2;
     });
 
+    let bfPriceManual = Boolean(existing);
+    let bfPlatformManual = Boolean(existing);
+    let bfHwNameManual = Boolean(existing && existing.kind === 'hardware' && existing.name);
+    let bfPartNameManual = Boolean(existing && existing.kind === 'part' && existing.name);
+    let bfPartCompatManual = Boolean(existing && existing.kind === 'part' && existing.compat);
+
+    const bfPriceEl = document.getElementById('bfPrice');
+    const bfHintEl = document.getElementById('bfPriceHint');
+    const bfPlatformEl = document.getElementById('bfPlatform');
+    const bfHwNameEl = document.getElementById('bfHwName');
+    const bfPartNameEl = document.getElementById('bfPartName');
+    const bfPartCompatEl = document.getElementById('bfPartCompat');
+
+    bfPriceEl.addEventListener('input', () => { bfPriceManual = true; bfHintEl.classList.add('hidden'); });
+    bfPlatformEl.addEventListener('input', () => { bfPlatformManual = true; });
+    bfHwNameEl.addEventListener('input', () => { bfHwNameManual = Boolean(bfHwNameEl.value.trim()); });
+    bfPartNameEl.addEventListener('input', () => { bfPartNameManual = Boolean(bfPartNameEl.value.trim()); });
+    bfPartCompatEl.addEventListener('input', () => { bfPartCompatManual = Boolean(bfPartCompatEl.value.trim()); });
+
     document.getElementById('bfHwSelect').addEventListener('change', e => {
       const picked = state.hardware.find(x => x.id === e.target.value);
-      if (picked) {
-        document.getElementById('bfHwName').value = picked.name;
-        document.getElementById('bfPrice').value = picked.price;
-        document.getElementById('bfPlatform').value = picked.platform || 'Pinduoduo';
+      if (!picked) { bfHintEl.classList.add('hidden'); return; }
+      if (!bfHwNameManual || !bfHwNameEl.value.trim()) bfHwNameEl.value = picked.name;
+      if (!bfPriceManual) {
+        bfPriceEl.value = picked.price;
+        bfHintEl.textContent = `Цена со склада: ${fmtNum(picked.price)} ₸`;
+        bfHintEl.classList.remove('hidden');
+      } else if ((Number(picked.price) || 0) > 0 && Number(bfPriceEl.value) !== Number(picked.price)) {
+        bfHintEl.textContent = `На складе: ${fmtNum(picked.price)} ₸ · ваша цена сохранена`;
+        bfHintEl.classList.remove('hidden');
+      } else {
+        bfHintEl.classList.add('hidden');
       }
-    });
-    document.getElementById('bfPartSelect').addEventListener('change', e => {
-      const picked = (state.parts || []).find(x => x.id === e.target.value);
-      if (picked) {
-        document.getElementById('bfPartName').value = picked.name;
-        document.getElementById('bfPartCompat').value = picked.compat || 'Все Bambu';
-        document.getElementById('bfPrice').value = picked.price;
-        document.getElementById('bfPlatform').value = picked.platform || 'Pinduoduo';
+      if (!bfPlatformManual || !bfPlatformEl.value.trim()) {
+        bfPlatformEl.value = picked.platform || 'Pinduoduo';
       }
     });
 
-    let bfPriceManual = Boolean(existing);
-    const bfPriceEl = document.getElementById('bfPrice');
-    const bfHintEl = document.getElementById('bfPriceHint');
+    document.getElementById('bfPartSelect').addEventListener('change', e => {
+      const picked = (state.parts || []).find(x => x.id === e.target.value);
+      if (!picked) { bfHintEl.classList.add('hidden'); return; }
+      if (!bfPartNameManual || !bfPartNameEl.value.trim()) bfPartNameEl.value = picked.name;
+      if (!bfPartCompatManual || !bfPartCompatEl.value.trim()) bfPartCompatEl.value = picked.compat || 'Все Bambu';
+      if (!bfPriceManual) {
+        bfPriceEl.value = picked.price;
+        bfHintEl.textContent = `Цена со склада: ${fmtNum(picked.price)} ₸`;
+        bfHintEl.classList.remove('hidden');
+      } else if ((Number(picked.price) || 0) > 0 && Number(bfPriceEl.value) !== Number(picked.price)) {
+        bfHintEl.textContent = `На складе: ${fmtNum(picked.price)} ₸ · ваша цена сохранена`;
+        bfHintEl.classList.remove('hidden');
+      } else {
+        bfHintEl.classList.add('hidden');
+      }
+      if (!bfPlatformManual || !bfPlatformEl.value.trim()) {
+        bfPlatformEl.value = picked.platform || 'Pinduoduo';
+      }
+    });
+
     const updateBfPrice = () => {
       if (bfPriceManual || kind !== 'filament') return;
       const sug = suggestFilamentPrice(
@@ -6179,7 +6312,6 @@
         bfHintEl.classList.add('hidden');
       }
     };
-    bfPriceEl.addEventListener('input', () => { bfPriceManual = true; bfHintEl.classList.add('hidden'); });
     ['bfMat', 'bfFinish', 'bfBrand'].forEach(fid => {
       document.getElementById(fid).addEventListener('input', updateBfPrice);
       document.getElementById(fid).addEventListener('change', updateBfPrice);
@@ -6389,17 +6521,32 @@
   function openHwRestockModal(id) {
     const h = state.hardware.find(x => x.id === id);
     if (!h) return;
+    let priceMode = 'avg';
     openModal({
       title: `Пополнить · ${esc(h.name)}`,
       bodyHtml: `
         <form id="hwRestockForm" style="display:flex; flex-direction:column; gap:10px;">
-          <div class="text-xs text-muted">Сейчас на складе: <strong>${fmtNum(h.qty)} шт.</strong></div>
-          <div>
-            <label class="field-label" for="hrAddQty">Сколько поступило (шт.)</label>
-            <input id="hrAddQty" type="number" inputmode="numeric" min="1" required autofocus value="10" class="input font-bold" style="font-size:16px;" />
+          <div class="text-xs text-muted">Сейчас на складе: <strong>${fmtNum(h.qty)} шт.</strong> · ${fmtNum(h.price)} ₸/шт</div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="hrAddQty">Поступило (шт.)</label>
+              <input id="hrAddQty" type="number" inputmode="numeric" min="1" required autofocus value="10" class="input font-bold" style="font-size:16px;" />
+            </div>
+            <div>
+              <label class="field-label" for="hrAddPrice">Цена партии (₸/шт)</label>
+              <input id="hrAddPrice" type="number" inputmode="numeric" min="0" value="${Number(h.price) || 0}" class="input font-bold" style="font-size:16px;" />
+            </div>
           </div>
           <div class="quick-4">
             ${[5, 10, 20, 50].map(v => `<button type="button" data-hr-add="${v}" class="btn btn-sm btn-soft">+${v}</button>`).join('')}
+          </div>
+          <div id="hrPriceModeBox" class="price-mode-box hidden">
+            <div class="field-label" style="margin:0;">Цена на складе после пополнения</div>
+            <div class="seg-group" style="width:100%;">
+              <button type="button" id="hrPriceAvgBtn" class="seg-btn flex-1 active" style="justify-content:center;">Средняя</button>
+              <button type="button" id="hrPriceNewBtn" class="seg-btn flex-1" style="justify-content:center;">Новая</button>
+            </div>
+            <div id="hrPriceSummary" class="price-mode-summary tabular"></div>
           </div>
         </form>
       `,
@@ -6408,23 +6555,62 @@
         <button type="submit" form="hwRestockForm" class="btn btn-emerald flex-1">Добавить на склад</button>
       `
     });
+    const qtyEl = document.getElementById('hrAddQty');
+    const priceEl = document.getElementById('hrAddPrice');
+    const boxEl = document.getElementById('hrPriceModeBox');
+    const avgBtn = document.getElementById('hrPriceAvgBtn');
+    const newBtn = document.getElementById('hrPriceNewBtn');
+    const sumEl = document.getElementById('hrPriceSummary');
+
+    const updatePreview = () => {
+      const add = Math.max(1, Math.round(Number(qtyEl.value) || 0));
+      const np = Math.max(0, Number(priceEl.value) || 0);
+      const oldQ = Math.max(0, Number(h.qty) || 0);
+      const oldP = Math.max(0, Number(h.price) || 0);
+      const showToggle = oldQ > 0 && oldP > 0 && np > 0 && np !== oldP;
+      boxEl.classList.toggle('hidden', !showToggle);
+      if (!showToggle) return;
+      const avgP = calcWeightedUnitPrice(oldQ, oldP, add, np);
+      const resP = priceMode === 'avg' ? avgP : np;
+      const totalQ = oldQ + add;
+      avgBtn.textContent = `Средняя: ${fmtNum(avgP)} ₸`;
+      newBtn.textContent = `Новая: ${fmtNum(np)} ₸`;
+      avgBtn.classList.toggle('active', priceMode === 'avg');
+      newBtn.classList.toggle('active', priceMode === 'new');
+      sumEl.innerHTML = `<span>Итог на складе: <strong>${fmtNum(totalQ)} шт. × ${fmtNum(resP)} ₸</strong></span><strong>${fmtNum(totalQ * resP)} ₸</strong>`;
+    };
+
+    avgBtn.addEventListener('click', () => { priceMode = 'avg'; updatePreview(); });
+    newBtn.addEventListener('click', () => { priceMode = 'new'; updatePreview(); });
+    qtyEl.addEventListener('input', updatePreview);
+    priceEl.addEventListener('input', updatePreview);
     document.querySelectorAll('[data-hr-add]').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.getElementById('hrAddQty').value = Number(btn.dataset.hrAdd);
+        qtyEl.value = Number(btn.dataset.hrAdd);
+        updatePreview();
       });
     });
+    updatePreview();
+
     document.getElementById('hwRestockForm').addEventListener('submit', e => {
       e.preventDefault();
-      const add = Math.max(1, Math.round(Number(document.getElementById('hrAddQty').value) || 0));
+      const add = Math.max(1, Math.round(Number(qtyEl.value) || 0));
+      const np = Math.max(0, Number(priceEl.value) || 0);
+      const oldQ = Math.max(0, Number(h.qty) || 0);
+      const oldP = Math.max(0, Number(h.price) || 0);
       pushUndoSnapshot();
-      h.qty += add;
-      recordDailyHardwareRestock(add * (Number(h.price) || 0));
+      const finalPrice = np > 0
+        ? (priceMode === 'avg' && oldQ > 0 && oldP > 0 ? calcWeightedUnitPrice(oldQ, oldP, add, np) : np)
+        : oldP;
+      h.qty = oldQ + add;
+      h.price = finalPrice;
+      recordDailyHardwareRestock(add * (np > 0 ? np : oldP));
       clearDismissedDeficit('hw:' + h.id);
-      logAction('receive', `Фурнитура ${h.name}: +${add} шт. (стало ${h.qty} шт.)`);
+      logAction('receive', `Фурнитура ${h.name}: +${add} шт. (стало ${h.qty} шт., ${fmtNum(finalPrice)} ₸/шт)`);
       saveState();
       closeModal();
       renderActiveView();
-      showToast(`+${add} шт. · Остаток ${h.qty} шт.`, true);
+      showToast(`+${add} шт. · ${h.qty} шт. по ${fmtNum(finalPrice)} ₸`, true);
     });
   }
 
@@ -6529,7 +6715,11 @@
       `
     });
 
-    let tfPriceManual = Boolean((prefill && prefill.price != null) || (restoredDraft && restoredDraft.priceManual));
+    let tfPriceManual = Boolean(isEdit || (prefill && prefill.price != null) || (restoredDraft && restoredDraft.priceManual));
+    let tfPlatformManual = Boolean(isEdit || (prefill && prefill.platform) || (restoredDraft && restoredDraft.platformManual));
+    let tfHwNameManual = Boolean(isEdit || (prefill && prefill.kind === 'hardware' && prefill.name) || (restoredDraft && restoredDraft.kind === 'hardware' && restoredDraft.name));
+    let tfPartNameManual = Boolean(isEdit || (prefill && prefill.kind === 'part' && prefill.name) || (restoredDraft && restoredDraft.kind === 'part' && restoredDraft.name));
+    let tfPartCompatManual = Boolean(isEdit || (prefill && prefill.kind === 'part' && prefill.compat) || (restoredDraft && restoredDraft.kind === 'part' && restoredDraft.compat));
 
     const persistDraftIfNeeded = () => {
       if (!isNewBlank) return;
@@ -6548,6 +6738,7 @@
         gramsPerRoll: document.getElementById('tfGrams').value,
         price: document.getElementById('tfPrice').value,
         priceManual: tfPriceManual,
+        platformManual: tfPlatformManual,
         platform: document.getElementById('tfPlatform').value,
         eta: document.getElementById('tfEta').value,
         track: document.getElementById('tfTrack').value,
@@ -6591,32 +6782,69 @@
     document.getElementById('tfKindHw').addEventListener('click', () => { kind = 'hardware'; syncKindUI(); persistDraftIfNeeded(); });
     document.getElementById('tfKindPart').addEventListener('click', () => { kind = 'part'; syncKindUI(); persistDraftIfNeeded(); });
 
+    const tfPriceEl = document.getElementById('tfPrice');
+    const tfHintEl = document.getElementById('tfPriceHint');
+    const tfPlatformEl = document.getElementById('tfPlatform');
+    const tfHwNameEl = document.getElementById('tfHwName');
+    const tfPartNameEl = document.getElementById('tfPartName');
+    const tfPartCompatEl = document.getElementById('tfPartCompat');
+
+    tfPriceEl.addEventListener('input', () => { tfPriceManual = true; tfHintEl.classList.add('hidden'); });
+    tfPlatformEl.addEventListener('input', () => { tfPlatformManual = true; });
+    tfHwNameEl.addEventListener('input', () => { tfHwNameManual = Boolean(tfHwNameEl.value.trim()); });
+    tfPartNameEl.addEventListener('input', () => { tfPartNameManual = Boolean(tfPartNameEl.value.trim()); });
+    tfPartCompatEl.addEventListener('input', () => { tfPartCompatManual = Boolean(tfPartCompatEl.value.trim()); });
+
     document.getElementById('tfHwSelect').addEventListener('change', e => {
       const picked = state.hardware.find(x => x.id === e.target.value);
-      if (picked) {
-        document.getElementById('tfHwName').value = picked.name;
-        document.getElementById('tfPrice').value = picked.price;
-        document.getElementById('tfPlatform').value = picked.platform || 'Pinduoduo';
-        tfPriceManual = true;
+      if (!picked) {
+        tfHintEl.classList.add('hidden');
+        persistDraftIfNeeded();
+        return;
+      }
+      if (!tfHwNameManual || !tfHwNameEl.value.trim()) tfHwNameEl.value = picked.name;
+      if (!tfPriceManual) {
+        tfPriceEl.value = picked.price;
+        tfHintEl.textContent = `Цена со склада: ${fmtNum(picked.price)} ₸`;
+        tfHintEl.classList.remove('hidden');
+      } else if ((Number(picked.price) || 0) > 0 && Number(tfPriceEl.value) !== Number(picked.price)) {
+        tfHintEl.textContent = `На складе: ${fmtNum(picked.price)} ₸ · ваша цена сохранена`;
+        tfHintEl.classList.remove('hidden');
+      } else {
+        tfHintEl.classList.add('hidden');
+      }
+      if (!tfPlatformManual || !tfPlatformEl.value.trim()) {
+        tfPlatformEl.value = picked.platform || 'Pinduoduo';
       }
       persistDraftIfNeeded();
     });
 
     document.getElementById('tfPartSelect').addEventListener('change', e => {
       const picked = (state.parts || []).find(x => x.id === e.target.value);
-      if (picked) {
-        document.getElementById('tfPartName').value = picked.name;
-        document.getElementById('tfPartCompat').value = picked.compat || 'Все Bambu';
-        document.getElementById('tfPrice').value = picked.price;
-        document.getElementById('tfPlatform').value = picked.platform || 'Pinduoduo';
-        tfPriceManual = true;
+      if (!picked) {
+        tfHintEl.classList.add('hidden');
+        persistDraftIfNeeded();
+        return;
+      }
+      if (!tfPartNameManual || !tfPartNameEl.value.trim()) tfPartNameEl.value = picked.name;
+      if (!tfPartCompatManual || !tfPartCompatEl.value.trim()) tfPartCompatEl.value = picked.compat || 'Все Bambu';
+      if (!tfPriceManual) {
+        tfPriceEl.value = picked.price;
+        tfHintEl.textContent = `Цена со склада: ${fmtNum(picked.price)} ₸`;
+        tfHintEl.classList.remove('hidden');
+      } else if ((Number(picked.price) || 0) > 0 && Number(tfPriceEl.value) !== Number(picked.price)) {
+        tfHintEl.textContent = `На складе: ${fmtNum(picked.price)} ₸ · ваша цена сохранена`;
+        tfHintEl.classList.remove('hidden');
+      } else {
+        tfHintEl.classList.add('hidden');
+      }
+      if (!tfPlatformManual || !tfPlatformEl.value.trim()) {
+        tfPlatformEl.value = picked.platform || 'Pinduoduo';
       }
       persistDraftIfNeeded();
     });
 
     if (!isEdit) {
-      const tfPriceEl = document.getElementById('tfPrice');
-      const tfHintEl = document.getElementById('tfPriceHint');
       const updateTfPrice = () => {
         if (tfPriceManual || kind !== 'filament') return;
         const sug = suggestFilamentPrice(
@@ -6632,7 +6860,6 @@
           tfHintEl.classList.add('hidden');
         }
       };
-      tfPriceEl.addEventListener('input', () => { tfPriceManual = true; tfHintEl.classList.add('hidden'); });
       ['tfMat', 'tfFinish', 'tfBrand'].forEach(fid => {
         document.getElementById(fid).addEventListener('input', updateTfPrice);
         document.getElementById(fid).addEventListener('change', updateTfPrice);
@@ -6744,15 +6971,38 @@
     if (!t) return;
 
     if (t.kind === 'part') {
+      const partsArr = Array.isArray(state.parts) ? state.parts : [];
+      const existingPart = (t.partId ? partsArr.find(p => p.id === t.partId) : null)
+        || partsArr.find(p => normPart(p.name) === normPart(t.name))
+        || null;
+      const oldQty = existingPart ? Math.max(0, Number(existingPart.qty) || 0) : 0;
+      const oldPrice = existingPart ? Math.max(0, Number(existingPart.price) || 0) : 0;
+      const newPrice = Math.max(0, Number(t.price) || 0);
+      const needsPriceChoice = Boolean(existingPart && oldQty > 0 && oldPrice > 0 && newPrice > 0 && oldPrice !== newPrice);
+      let priceMode = 'avg';
+
       openModal({
         title: 'Приёмка запчасти на склад',
         bodyHtml: `
           <form id="receivePartForm" style="display:flex; flex-direction:column; gap:10px;">
-            <div class="text-xs">🔧 <strong>${esc(t.name)}</strong>${t.compat ? ` (${esc(t.compat)})` : ''} · в заказе ${t.qty} шт. (${fmtNum(t.price)} ₸/шт)</div>
+            <div class="text-xs">🔧 <strong>${esc(t.name)}</strong>${t.compat ? ` (${esc(t.compat)})` : ''} · в заказе ${t.qty} шт. (${fmtNum(newPrice)} ₸/шт)</div>
             <div>
               <label class="field-label" for="rpQty">Принять сейчас (шт.)</label>
               <input id="rpQty" type="number" inputmode="numeric" min="1" max="${t.qty}" value="${t.qty}" class="input font-bold" style="font-size:16px;" />
             </div>
+            ${needsPriceChoice ? `
+              <div class="price-mode-box">
+                <div class="price-mode-summary tabular">
+                  <span>На складе: <strong>${fmtNum(oldQty)} шт. × ${fmtNum(oldPrice)} ₸</strong></span>
+                  <span id="rpIncomingLine">Приходит: <strong>+${fmtNum(t.qty)} шт. × ${fmtNum(newPrice)} ₸</strong></span>
+                </div>
+                <div class="seg-group" style="width:100%;">
+                  <button type="button" id="rpPriceAvgBtn" class="seg-btn flex-1 active" style="justify-content:center;">Средняя</button>
+                  <button type="button" id="rpPriceNewBtn" class="seg-btn flex-1" style="justify-content:center;">Новая: ${fmtNum(newPrice)} ₸</button>
+                </div>
+                <div id="rpPriceSummary" class="price-mode-summary tabular"></div>
+              </div>
+            ` : (existingPart ? `<div id="rpSimpleSummary" class="text-11 text-muted tabular"></div>` : '')}
           </form>
         `,
         footHtml: `
@@ -6760,18 +7010,63 @@
           <button type="submit" form="receivePartForm" class="btn btn-emerald flex-1">Принять на склад</button>
         `
       });
+
+      const rpQtyEl = document.getElementById('rpQty');
+      const updateRpPreview = () => {
+        const rq = Math.max(1, Math.min(t.qty, Math.round(Number(rpQtyEl.value) || t.qty)));
+        const totalQ = oldQty + rq;
+        if (needsPriceChoice) {
+          const avgP = calcWeightedUnitPrice(oldQty, oldPrice, rq, newPrice);
+          const chosenP = priceMode === 'avg' ? avgP : newPrice;
+          const incEl = document.getElementById('rpIncomingLine');
+          const avgBtn = document.getElementById('rpPriceAvgBtn');
+          const newBtn = document.getElementById('rpPriceNewBtn');
+          const sumEl = document.getElementById('rpPriceSummary');
+          if (incEl) incEl.innerHTML = `Приходит: <strong>+${fmtNum(rq)} шт. × ${fmtNum(newPrice)} ₸</strong>`;
+          if (avgBtn) {
+            avgBtn.textContent = `Средняя: ${fmtNum(avgP)} ₸`;
+            avgBtn.classList.toggle('active', priceMode === 'avg');
+          }
+          if (newBtn) newBtn.classList.toggle('active', priceMode === 'new');
+          if (sumEl) {
+            sumEl.innerHTML = `<span>Итог на складе: <strong>${fmtNum(totalQ)} шт. × ${fmtNum(chosenP)} ₸</strong></span><strong>${fmtNum(totalQ * chosenP)} ₸</strong>`;
+          }
+        } else if (existingPart) {
+          const simpEl = document.getElementById('rpSimpleSummary');
+          const resP = newPrice > 0 ? newPrice : oldPrice;
+          if (simpEl) simpEl.textContent = `Станет на складе: ${fmtNum(totalQ)} шт. × ${fmtNum(resP)} ₸ (${fmtNum(totalQ * resP)} ₸)`;
+        }
+      };
+
+      if (needsPriceChoice) {
+        document.getElementById('rpPriceAvgBtn').addEventListener('click', () => { priceMode = 'avg'; updateRpPreview(); });
+        document.getElementById('rpPriceNewBtn').addEventListener('click', () => { priceMode = 'new'; updateRpPreview(); });
+      }
+      rpQtyEl.addEventListener('input', updateRpPreview);
+      updateRpPreview();
+
       document.getElementById('receivePartForm').addEventListener('submit', e => {
         e.preventDefault();
-        const recQty = Math.max(1, Math.min(t.qty, Math.round(Number(document.getElementById('rpQty').value) || t.qty)));
+        const recQty = Math.max(1, Math.min(t.qty, Math.round(Number(rpQtyEl.value) || t.qty)));
         pushUndoSnapshot();
         if (!Array.isArray(state.parts)) state.parts = [];
         let target = t.partId ? state.parts.find(p => p.id === t.partId) : null;
         if (!target) {
           target = state.parts.find(p => normPart(p.name) === normPart(t.name));
         }
+        let appliedPrice = newPrice;
         if (target) {
-          target.qty += recQty;
-          if (t.price > 0) target.price = t.price;
+          const curQ = Math.max(0, Number(target.qty) || 0);
+          const curP = Math.max(0, Number(target.price) || 0);
+          if (newPrice > 0) {
+            appliedPrice = (priceMode === 'avg' && curQ > 0 && curP > 0)
+              ? calcWeightedUnitPrice(curQ, curP, recQty, newPrice)
+              : newPrice;
+            target.price = appliedPrice;
+          } else {
+            appliedPrice = curP;
+          }
+          target.qty = curQ + recQty;
           clearDismissedDeficit('part:' + target.id);
         } else {
           state.parts.unshift({
@@ -6780,7 +7075,7 @@
             compat: t.compat || 'Все Bambu',
             qty: recQty,
             min: Math.max(1, Math.floor(recQty / 2)),
-            price: t.price,
+            price: newPrice,
             platform: t.platform || 'Pinduoduo',
             note: `Принято ${todayIso()}`
           });
@@ -6790,28 +7085,50 @@
         } else {
           t.qty -= recQty;
         }
-        recordDailyPartRestock(recQty * (Number(t.price) || 0));
-        logAction('receive', `Принята запчасть ${t.name}: +${recQty} шт.`);
+        recordDailyPartRestock(recQty * newPrice);
+        logAction('receive', `Принята запчасть ${t.name}: +${recQty} шт. (${fmtNum(appliedPrice)} ₸/шт)`);
         saveState();
         closeModal();
         fleetMode = 'parts';
         activeTab = 'fleet';
         renderActiveView();
-        showToast(`Принято запчастей: ${recQty} шт.`, true);
+        showToast(`Принято +${recQty} шт. · Цена ${fmtNum(appliedPrice)} ₸/шт`, true);
       });
       return;
     }
 
     if (t.kind === 'hardware') {
+      const existingHw = (t.hwId ? state.hardware.find(h => h.id === t.hwId) : null)
+        || state.hardware.find(h => normPart(h.name) === normPart(t.name))
+        || null;
+      const oldQty = existingHw ? Math.max(0, Number(existingHw.qty) || 0) : 0;
+      const oldPrice = existingHw ? Math.max(0, Number(existingHw.price) || 0) : 0;
+      const newPrice = Math.max(0, Number(t.price) || 0);
+      const needsPriceChoice = Boolean(existingHw && oldQty > 0 && oldPrice > 0 && newPrice > 0 && oldPrice !== newPrice);
+      let priceMode = 'avg';
+
       openModal({
         title: 'Приёмка фурнитуры на склад',
         bodyHtml: `
           <form id="receiveHwForm" style="display:flex; flex-direction:column; gap:10px;">
-            <div class="text-xs">🔩 <strong>${esc(t.name)}</strong> · в заказе ${t.qty} шт. (${fmtNum(t.price)} ₸/шт)</div>
+            <div class="text-xs">🔩 <strong>${esc(t.name)}</strong> · в заказе ${t.qty} шт. (${fmtNum(newPrice)} ₸/шт)</div>
             <div>
               <label class="field-label" for="rhQty">Принять сейчас (шт.)</label>
               <input id="rhQty" type="number" inputmode="numeric" min="1" max="${t.qty}" value="${t.qty}" class="input font-bold" style="font-size:16px;" />
             </div>
+            ${needsPriceChoice ? `
+              <div class="price-mode-box">
+                <div class="price-mode-summary tabular">
+                  <span>На складе: <strong>${fmtNum(oldQty)} шт. × ${fmtNum(oldPrice)} ₸</strong></span>
+                  <span id="rhIncomingLine">Приходит: <strong>+${fmtNum(t.qty)} шт. × ${fmtNum(newPrice)} ₸</strong></span>
+                </div>
+                <div class="seg-group" style="width:100%;">
+                  <button type="button" id="rhPriceAvgBtn" class="seg-btn flex-1 active" style="justify-content:center;">Средняя</button>
+                  <button type="button" id="rhPriceNewBtn" class="seg-btn flex-1" style="justify-content:center;">Новая: ${fmtNum(newPrice)} ₸</button>
+                </div>
+                <div id="rhPriceSummary" class="price-mode-summary tabular"></div>
+              </div>
+            ` : (existingHw ? `<div id="rhSimpleSummary" class="text-11 text-muted tabular"></div>` : '')}
           </form>
         `,
         footHtml: `
@@ -6819,17 +7136,62 @@
           <button type="submit" form="receiveHwForm" class="btn btn-emerald flex-1">Принять на склад</button>
         `
       });
+
+      const rhQtyEl = document.getElementById('rhQty');
+      const updateRhPreview = () => {
+        const rq = Math.max(1, Math.min(t.qty, Math.round(Number(rhQtyEl.value) || t.qty)));
+        const totalQ = oldQty + rq;
+        if (needsPriceChoice) {
+          const avgP = calcWeightedUnitPrice(oldQty, oldPrice, rq, newPrice);
+          const chosenP = priceMode === 'avg' ? avgP : newPrice;
+          const incEl = document.getElementById('rhIncomingLine');
+          const avgBtn = document.getElementById('rhPriceAvgBtn');
+          const newBtn = document.getElementById('rhPriceNewBtn');
+          const sumEl = document.getElementById('rhPriceSummary');
+          if (incEl) incEl.innerHTML = `Приходит: <strong>+${fmtNum(rq)} шт. × ${fmtNum(newPrice)} ₸</strong>`;
+          if (avgBtn) {
+            avgBtn.textContent = `Средняя: ${fmtNum(avgP)} ₸`;
+            avgBtn.classList.toggle('active', priceMode === 'avg');
+          }
+          if (newBtn) newBtn.classList.toggle('active', priceMode === 'new');
+          if (sumEl) {
+            sumEl.innerHTML = `<span>Итог на складе: <strong>${fmtNum(totalQ)} шт. × ${fmtNum(chosenP)} ₸</strong></span><strong>${fmtNum(totalQ * chosenP)} ₸</strong>`;
+          }
+        } else if (existingHw) {
+          const simpEl = document.getElementById('rhSimpleSummary');
+          const resP = newPrice > 0 ? newPrice : oldPrice;
+          if (simpEl) simpEl.textContent = `Станет на складе: ${fmtNum(totalQ)} шт. × ${fmtNum(resP)} ₸ (${fmtNum(totalQ * resP)} ₸)`;
+        }
+      };
+
+      if (needsPriceChoice) {
+        document.getElementById('rhPriceAvgBtn').addEventListener('click', () => { priceMode = 'avg'; updateRhPreview(); });
+        document.getElementById('rhPriceNewBtn').addEventListener('click', () => { priceMode = 'new'; updateRhPreview(); });
+      }
+      rhQtyEl.addEventListener('input', updateRhPreview);
+      updateRhPreview();
+
       document.getElementById('receiveHwForm').addEventListener('submit', e => {
         e.preventDefault();
-        const recQty = Math.max(1, Math.min(t.qty, Math.round(Number(document.getElementById('rhQty').value) || t.qty)));
+        const recQty = Math.max(1, Math.min(t.qty, Math.round(Number(rhQtyEl.value) || t.qty)));
         pushUndoSnapshot();
         let target = t.hwId ? state.hardware.find(h => h.id === t.hwId) : null;
         if (!target) {
           target = state.hardware.find(h => normPart(h.name) === normPart(t.name));
         }
+        let appliedPrice = newPrice;
         if (target) {
-          target.qty += recQty;
-          if (t.price > 0) target.price = t.price;
+          const curQ = Math.max(0, Number(target.qty) || 0);
+          const curP = Math.max(0, Number(target.price) || 0);
+          if (newPrice > 0) {
+            appliedPrice = (priceMode === 'avg' && curQ > 0 && curP > 0)
+              ? calcWeightedUnitPrice(curQ, curP, recQty, newPrice)
+              : newPrice;
+            target.price = appliedPrice;
+          } else {
+            appliedPrice = curP;
+          }
+          target.qty = curQ + recQty;
           clearDismissedDeficit('hw:' + target.id);
         } else {
           state.hardware.unshift({
@@ -6837,7 +7199,7 @@
             name: t.name,
             qty: recQty,
             min: Math.max(2, Math.round(recQty / 2)),
-            price: t.price,
+            price: newPrice,
             platform: t.platform || 'Pinduoduo',
             note: `Принято ${todayIso()}`
           });
@@ -6847,14 +7209,14 @@
         } else {
           t.qty -= recQty;
         }
-        recordDailyHardwareRestock(recQty * (Number(t.price) || 0));
-        logAction('receive', `Принята фурнитура ${t.name}: +${recQty} шт.`);
+        recordDailyHardwareRestock(recQty * newPrice);
+        logAction('receive', `Принята фурнитура ${t.name}: +${recQty} шт. (${fmtNum(appliedPrice)} ₸/шт)`);
         saveState();
         closeModal();
         stockMode = 'hardware';
         activeTab = 'stock';
         renderActiveView();
-        showToast(`Принято на склад: ${recQty} шт.`, true);
+        showToast(`Принято +${recQty} шт. · Цена ${fmtNum(appliedPrice)} ₸/шт`, true);
       });
       return;
     }
@@ -8240,7 +8602,7 @@
   // Register Offline-First PWA Service Worker (v7.0)
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js?v=7.0').catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=7.0.3').catch(() => {});
     });
   }
 

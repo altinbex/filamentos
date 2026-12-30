@@ -1,5 +1,5 @@
-/* FilamentOS v7.0 — Offline-First PWA Service Worker */
-const CACHE_NAME = 'filamentos-shell-v7.0';
+/* FilamentOS v7.0.3 — Offline-First PWA Service Worker */
+const CACHE_NAME = 'filamentos-shell-v7.0.3';
 const CORE_ASSETS = [
   './',
   './index.html',
